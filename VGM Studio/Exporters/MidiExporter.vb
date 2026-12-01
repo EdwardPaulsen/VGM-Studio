@@ -1,6 +1,5 @@
-﻿Imports VGM_Studio.VGM
-Imports VGM_Studio.Midi
-Imports System.Runtime.Serialization
+﻿Imports VGM_Studio.Midi
+Imports VGM_Studio.VGM
 
 Public Class MidiExportOptions
     Inherits ExportOptions
@@ -22,18 +21,19 @@ Public Class MidiExporter
 
     Private MidiSequence As Sequence
 
-    'MIDI tracks
-    Private Const Tempo_Track_Key As String = "Tempo"
-    Private Const FM_Track_Key As String = "FM"
-    Private Const PSG_SSG_Track_Key As String = "PSG_SSG"
-    Private Const PCM_Track_Key As String = "PCM"
-
     Private TempoTrack As Track
-    Private FMTrack As Track
-    Private PSGSSGTrack As Track
-    Private PSGSSGTracks As Track()
 
-    Private PCMTrack As Track
+    Private PSGSSGToneTracks As Track()
+
+    Private FMTracks As Track()
+
+    Private FMSpecialTracks As Track()
+
+    Private NoiseTrack As Track
+
+    Private PCMMelodyTracks As Track()
+
+    Private PercussionTrack As Track
 
     Public Overloads Property Options As MidiExportOptions
 
@@ -76,145 +76,103 @@ Public Class MidiExporter
         If SegaPCMChip IsNot Nothing Then
             BuildPCMVoiceDict()
         End If
+
     End Sub
 
     Protected Overrides Sub Start()
         'Create MIDI sequence
         MidiSequence = New Sequence
 
-        'Add tracks
-        MidiSequence.AddTrack(Tempo_Track_Key, New Track("Tempo"))
-        TempoTrack = MidiSequence.Tracks(Tempo_Track_Key)
-
-        MidiSequence.AddTrack(FM_Track_Key, New Track("FM"))
-        FMTrack = MidiSequence.Tracks(FM_Track_Key)
-
-        MidiSequence.AddTrack(PSG_SSG_Track_Key, New Track("PSG_SSG"))
-        PSGSSGTrack = MidiSequence.Tracks(PSG_SSG_Track_Key)
-
-        ReDim PSGSSGTracks(2)
-        For trkIdx As Integer = 0 To PSGSSGTracks.GetUpperBound(0)
-            PSGSSGTracks(trkIdx) = New Track($"PSG_SSG {trkIdx:00}")
-        Next
-        For Each track As Track In PSGSSGTracks
-            With track
-                With .Channel(0)
-                    .ChangeProgram(ProgramValue.Lead1Square)
-                    .ChangeVolume(0)
-                End With
-
-                'Set pitch bend range for all channels
-                For chIdx As Integer = 0 To .Channel.GetUpperBound(0)
-                    With .Channel(chIdx)
-                        .ChangePitchBendRange(Options.PitchBendRange, 0)
-                    End With
-                Next
-            End With
-        Next
-
-        ''Added 2021/02/12: Full SegaPCM Midi Output
-        'If SegaPCMChip IsNot Nothing Then
-        '    MidiSequence.AddTrack("SegaPCM", New Track)
-        '    PCMTrack = MidiSequence.Tracks("SegaPCM")
-        'End If
-        MidiSequence.AddTrack(PCM_Track_Key, New Track("PCM"))
-        PCMTrack = MidiSequence.Tracks(PCM_Track_Key)
-
+        'Create and add tracks
+        TempoTrack = New Track("Tempo") 'MidiSequence.Tracks(Tempo_Track_Key)
         With TempoTrack
             .AddSetTempoEvent(Options.Tempo)
             .AddTimeSignatureEvent(Options.Numerator, Math.Log(Options.Denominator, 2), 24, 8)
         End With
+        MidiSequence.Tracks.Add(TempoTrack)
 
-        With FMTrack
-            'Set up channels 1–9 for FM
-            For chIdx As Integer = 0 To 8
-                With .Channel(chIdx)
+        'Get number of tracks for each type of chip
+        Dim psgssgTrackCount, fmTrackCount, fmSpTrackCount, pcmTrackCount As UInteger
+        For Each chip As SoundChip In ActiveSoundChips
+            If TypeOf chip Is SoundChip.IPSGChip Then
+                Dim psgChip As SoundChip.IPSGChip = chip
+                psgssgTrackCount += psgChip.ToneChannelCount
+            ElseIf TypeOf chip Is SoundChip.IFMChip Then
+                Dim fmChip As SoundChip.IFMChip = chip
+                fmTrackCount += fmChip.FMChannelCount
+                If TypeOf chip Is OPN.Chip Then
+                    fmSpTrackCount += 3
+                End If
+            ElseIf TypeOf chip Is SoundChip.IPCMChip Then
+                Dim pcmChip As SoundChip.IPCMChip = chip
+                pcmTrackCount += PCMChip.PCMChannelCount
+            End If
+        Next
+
+        'Add tracks
+        If psgssgTrackCount > 0 Then
+            ReDim PSGSSGToneTracks(psgssgTrackCount - 1)
+            For trkIdx As Integer = 0 To PSGSSGToneTracks.GetUpperBound(0)
+                PSGSSGToneTracks(trkIdx) = New Track($"PSG/SSG {trkIdx + 1:0}")
+                With PSGSSGToneTracks(trkIdx).Channel(0)
+                    .ChangeProgram(ProgramValue.Lead1Square)
+                    .ChangeVolume(0)
+                    .ChangePitchBendRange(Options.PitchBendRange, 0)
+                End With
+            Next
+            MidiSequence.Tracks.AddRange(PSGSSGToneTracks)
+        End If
+
+        If fmTrackCount > 0 Then
+            ReDim FMTracks(fmTrackCount - 1)
+            For trkIdx As Integer = 0 To FMTracks.GetUpperBound(0)
+                FMTracks(trkIdx) = New Track($"FM {trkIdx + 1:0}")
+                With FMTracks(trkIdx).Channel(0)
                     .ChangeProgram(ProgramValue.Lead8BassLead) 'Bass & Lead is a good all-rounder
                     .ChangeVolume(Options.Volume)
                 End With
             Next
+            MidiSequence.Tracks.AddRange(FMTracks)
+        End If
 
-            'Set up channel 10 for percussion
-            With .Channel(9)
-                .ChangeVolume(Options.Volume)
-            End With
+        If fmSpTrackCount > 0 Then
+            ReDim FMSpecialTracks(fmSpTrackCount - 1)
+            For trkIdx As Integer = 0 To FMSpecialTracks.GetUpperBound(0)
+                FMSpecialTracks(trkIdx) = New Track($"FM Sp {trkIdx + 1:0}")
+                With FMSpecialTracks(trkIdx).Channel(0)
+                    .ChangeProgram(ProgramValue.Lead8BassLead) 'Bass & Lead is a good all-rounder
+                    .ChangeVolume(Options.Volume)
+                End With
+            Next
+            MidiSequence.Tracks.AddRange(FMSpecialTracks)
+        End If
 
-            ''Set up channels 11–13 to square waves for PSG and SSG tones
-            'For chIdx As Integer = 10 To 12
-            '    With .Channel(chIdx)
-            '        .ChangeProgram(ProgramValue.Lead1Square)
-            '        .ChangeVolume(0)
-            '    End With
-            'Next
+        If pcmTrackCount > 0 Then
+            ReDim PCMMelodyTracks(pcmTrackCount - 1)
+            For trkIdx As Integer = 0 To PCMMelodyTracks.GetUpperBound(0)
+                PCMMelodyTracks(trkIdx) = New Track($"PCM Melody {trkIdx + 1:0}")
+                With PCMMelodyTracks(trkIdx).Channel(0)
+                    .ChangeProgram(ProgramValue.Lead8BassLead) 'Bass & Lead is a good all-rounder
+                    .ChangeVolume(0)
+                    .ChangePitchBendRange(Options.PitchBendRange, 0)
+                End With
+            Next
+            MidiSequence.Tracks.AddRange(PCMMelodyTracks)
+        End If
 
-            ''Set panning for PSG channels for better stereo separation
-            ''Tones
-            '.Channel(10).ChangePan(ControllerValue.PanLeft75Right25)
-            '.Channel(11).ChangePan(ControllerValue.PanCenter)
-            '.Channel(12).ChangePan(ControllerValue.PanLeft25Right75)
+        NoiseTrack = New Track("Noise")
+        MidiSequence.Tracks.Add(NoiseTrack)
 
-            ''Noise
-            '.Channel(13).ChangePan(ControllerValue.PanCenter)
-
-            ''Set pitch bend range for all channels
-            'For chIdx As Integer = 0 To FMTrack.Channel.GetUpperBound(0)
-            '    With .Channel(chIdx)
-            '        .ChangePitchBendRange(Options.PitchBendRange, 0)
-            '    End With
-            'Next
-
+        PercussionTrack = New Track("Percussion")
+        With PercussionTrack.Channel(9)
+            .ChangeVolume(Options.Volume)
         End With
-
-
-        'With PSGSSGTrack
-        '    ''Set up channels 1–9 for FM
-        '    'For chIdx As Integer = 0 To 8
-        '    '    With .Channel(chIdx)
-        '    '        .ChangeProgram(ProgramValue.Lead8BassLead) 'Bass & Lead is a good all-rounder
-        '    '        .ChangeVolume(Options.Volume)
-        '    '    End With
-        '    'Next
-
-        '    'Set up channel 10 for percussion
-        '    With .Channel(9)
-        '        .ChangeVolume(Options.Volume)
-        '    End With
-
-        '    'Set up channels 11–13 to square waves for PSG and SSG tones
-        '    For chIdx As Integer = 10 To 12
-        '        With .Channel(chIdx)
-        '            .ChangeProgram(ProgramValue.Lead1Square)
-        '            .ChangeVolume(0)
-        '        End With
-        '    Next
-
-        '    'Set panning for PSG channels for better stereo separation
-        '    'Tones
-        '    .Channel(10).ChangePan(ControllerValue.PanLeft75Right25)
-        '    .Channel(11).ChangePan(ControllerValue.PanCenter)
-        '    .Channel(12).ChangePan(ControllerValue.PanLeft25Right75)
-
-        '    'Noise
-        '    .Channel(13).ChangePan(ControllerValue.PanCenter)
-
-        '    'Set pitch bend range for all channels
-        '    For chIdx As Integer = 0 To FMTrack.Channel.GetUpperBound(0)
-        '        With .Channel(chIdx)
-        '            .ChangePitchBendRange(Options.PitchBendRange, 0)
-        '        End With
-        '    Next
-
-        'End With
+        MidiSequence.Tracks.Add(PercussionTrack)
 
     End Sub
 
     Protected Overrides Sub Finish()
-        FMTrack.Close()
-
-        'Added 2021/02/12: Full SegaPCM Midi Output
-        If SegaPCMChip IsNot Nothing Then
-            PCMTrack.Close()
-        End If
+        MidiSequence.Close()
     End Sub
 
     Public Overrides Sub Save(fileName As String)
@@ -240,10 +198,7 @@ Public Class MidiExporter
 
         Dim mf As New MidiFormat1File(td)
         With mf
-            For Each kvp As KeyValuePair(Of String, Track) In MidiSequence.Tracks
-                .Tracks.Add(kvp.Value)
-            Next
-            For Each track As Track In PSGSSGTracks
+            For Each track As Track In MidiSequence.Tracks
                 .Tracks.Add(track)
             Next
         End With
@@ -277,31 +232,12 @@ Public Class MidiExporter
         If wholeTicks > 0 Then
             MidiSequence.Tick(wholeTicks)
 
-            For Each track As Track In PSGSSGTracks
-                track.Tick(wholeTicks)
-            Next
-
-            'Added 2021/02/12: Full SegaPCM Midi Output
+            'TODO: Add support for other PCM chips
             If SegaPCMChip IsNot Nothing Then
-                'SegaPCMMidiTrack.Tick(wholeTicks)
-
                 For curSample As Integer = 0 To sampleCount
                     SegaPCMChip.Advance()
                 Next
-
             End If
-
-            'MidiTrack.Tick(wholeTicks)
-
-            ''Added 2021/02/12: Full SegaPCM Midi Output
-            'If SegaPCMChip IsNot Nothing Then
-            '    SegaPCMMidiTrack.Tick(wholeTicks)
-
-            '    For curSample As Integer = 0 To sampleCount
-            '        SegaPCMChip.Advance()
-            '    Next
-
-            'End If
 
             ticks -= wholeTicks
         End If
@@ -311,7 +247,10 @@ Public Class MidiExporter
         MyBase.ProcessWriteFromDataBank()
 
         'TEST: Convert data bank offsets to MIDI percussion
-        With FMTrack.Channel(9)
+        Dim midiCh As Channel =
+            PercussionTrack.Channel(9)
+
+        With midiCh 'FMTrack.Channel(9)
             Dim offset As Long =
                 DataBankOffset - 1
             Select Case offset
@@ -331,46 +270,45 @@ Public Class MidiExporter
                 'Case &H1D00
                 '    .PlayNote(New Note(Percussion.ClosedHiHat, 0), 127, 1)
 
+                'Green Hill Zone from Sonic the Hedgehog
+                Case 0
+                    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
+                Case &H61F, &H1505, &H23E5, &H3349
+                    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
 
-                ''Green Hill Zone from Sonic the Hedgehog
-                'Case 0
-                '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
-                'Case &H61F, &H1505, &H23E5, &H3349
-                '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    ''The Shinobi from Revenge of Shinobi
+                    'Case 0
+                    '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
+                    'Case &H710
+                    '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    'Case &H16B0
+                    '    .PlayNote(New Note(Percussion.OpenHiHat, 0), 127, 1)
+                    '    'Case &H1AE0
+                    '    '    .PlayNote(New Note(Percussion.PedalHiHat, 0), 127, 1)
 
-                ''The Shinobi from Revenge of Shinobi
-                'Case 0
-                '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
-                'Case &H710
-                '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
-                'Case &H16B0
-                '    .PlayNote(New Note(Percussion.OpenHiHat, 0), 127, 1)
-                '    'Case &H1AE0
-                '    '    .PlayNote(New Note(Percussion.PedalHiHat, 0), 127, 1)
+                    ''The Street of Rage from Streets of Rage
+                    'Case 0
+                    '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
+                    'Case &H862
+                    '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    'Case &H1236
+                    '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
 
-                ''The Street of Rage from Streets of Rage
-                'Case 0
-                '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
-                'Case &H862
-                '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
-                'Case &H1236
-                '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    ''Fighting in the Street from Streets of Rage
+                    'Case 0
+                    '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
+                    'Case &H862
+                    '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    'Case &H1236
+                    '    .PlayNote(New Note(Percussion.RideBell, 0), 127, 1)
 
-                ''Fighting in the Street from Streets of Rage
-                'Case 0
-                '    .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
-                'Case &H862
-                '    .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
-                'Case &H1236
-                '    .PlayNote(New Note(Percussion.RideBell, 0), 127, 1)
-
-                ''Moon Beach from Streets of Rage
-                ' Case 0, &H862
-                '     .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
-                ' Case &HE3D
-                '     .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
-                ' Case &H1811
-                '     .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    ''Moon Beach from Streets of Rage
+                    ' Case 0, &H862
+                    '     .PlayNote(New Note(Percussion.AcousticBassDrum, 0), 127, 1)
+                    ' Case &HE3D
+                    '     .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
+                    ' Case &H1811
+                    '     .PlayNote(New Note(Percussion.AcousticSnare, 0), 127, 1)
 
             End Select
         End With
@@ -386,11 +324,9 @@ Public Class MidiExporter
     Protected Const PSG_SSG_Midi_Ref_Vol As Byte = 127
 
     Protected Class PSGStatus
-        Public NoteOn(2) As Boolean
         Public OldAtten(2) As UInteger
         Public OldFNum(2) As UInteger
         Public OldFNote(2) As Single
-        Public NoteChanged(2) As Boolean
     End Class
 
     Protected thisPSGStatus As New PSGStatus
@@ -407,27 +343,27 @@ Public Class MidiExporter
                 Exit Sub
             End If
 
-            Dim trackIdx As Byte =
+            Dim trkIdx As Byte =
                 .Index
             Dim track As Track =
-                 PSGSSGTracks(trackIdx)
+                PSGSSGToneTracks(trkIdx)
+            Dim midichIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + .Index
             Dim midiCh As Channel =
-                track.Channel(.Index)
+                track.Channel(midichIdx)
 
             Dim fNote As Single =
                 PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
 
             If .FNum < (.Chip.IntSampleClockFreq / (.Chip.ExtSampleClockFreq / 2)) Then
-                midiCh.StopNote(0) 'FMTrack.Channel(midichIdx).StopNote(0)
-                thisPSGStatus.NoteOn(.Index) = False
+                midiCh.StopNote(0)
             Else
                 Dim note As New Note(fNote)
 
-                If thisPSGStatus.NoteOn(.Index) Then
-                    midiCh.BendPitch(note, 0) 'FMTrack.Channel(midichIdx).BendPitch(note, 0)
+                If midiCh.NoteOn(0) Then
+                    midiCh.BendPitch(note, 0)
                 Else
-                    midiCh.PlayNote(note, Options.Velocity, 0) 'FMTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
-                    thisPSGStatus.NoteOn(.Index) = True
+                    midiCh.PlayNote(note, Options.Velocity, 0)
                 End If
 
             End If
@@ -470,27 +406,28 @@ Public Class MidiExporter
         {127, 101, 80, 64, 50, 40, 32, 25, 20, 16, 13, 10, 8, 6, 4, 0}
     Protected Overrides Sub PSG_ToneAttenChanged(ByRef ch As PSG.PSGChannel)
         With ch
-            Dim trackIdx As Byte =
+            Dim trkIdx As Byte =
                 .Index
             Dim track As Track =
-                 PSGSSGTracks(trackIdx)
+                 PSGSSGToneTracks(trkIdx)
+            Dim midichIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + .Index
             Dim midiCh As Channel =
-                track.Channel(.Index)
+                track.Channel(midichIdx)
 
             If .Atten = PSG_Atten_Max Then
-                midiCh.StopNote(0) 'FMTrack.Channel(midichIdx).StopNote(0)
-                thisPSGStatus.NoteOn(.Index) = False
+                midiCh.StopNote(0)
             Else
                 Dim vol As Byte =
                     If(.Atten = 15, 0, PSG_SSG_Midi_Ref_Vol - (.Atten * 8))
                 'Dim vol As Byte =
                 '    PSGLevelToMidiVol(atten)
-                midiCh.ChangeVolume(vol) 'FMTrack.Channel(midichIdx).ChangeVolume(vol)
+                midiCh.ChangeVolume(vol)
 
                 'If attenuation decreases by the specified amount or more then play a new note
                 Dim attenDelta As Integer =
                     CInt(thisPSGStatus.OldAtten(.Index)) - CInt(.Atten)
-                If Not thisPSGStatus.NoteOn(.Index) AndAlso
+                If Not midiCh.NoteOn(0) AndAlso
                     thisPSGStatus.OldAtten(.Index) = PSG_Atten_Max AndAlso
                     .Atten <> PSG_Atten_Max OrElse
                     attenDelta >= 2 Then
@@ -498,13 +435,13 @@ Public Class MidiExporter
                     Dim fnote As Single =
                         PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
                     Dim note As New Note(fnote)
-                    midiCh.PlayNote(note, Options.Velocity, 0) 'FMTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
-                    thisPSGStatus.NoteOn(.Index) = True
+                    midiCh.PlayNote(note, Options.Velocity, 0)
 
                     thisPSGStatus.OldFNum(.Index) = .FNum
                     thisPSGStatus.OldFNote(.Index) = fnote
                 End If
             End If
+
             thisPSGStatus.OldAtten(.Index) = .Atten
 
 
@@ -546,15 +483,16 @@ Public Class MidiExporter
     Protected Overrides Sub PSG_NoiseTypeChanged(ByRef chip As PSG.Chip)
         If chip.Registers.NoiseRate = PSG.NoiseRate.Tone3 Then
             ' Stop Tone3
-            Dim trackIdx As Byte =
+            Dim trkIdx As Byte =
                 2
             Dim track As Track =
-                 PSGSSGTracks(trackIdx)
+                PSGSSGToneTracks(trkIdx)
+            Dim midichIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + 2
             Dim midiCh As Channel =
-                track.Channel(0)
+                track.Channel(midichIdx)
 
-            midiCh.StopNote(0) 'FMTrack.Channel(midichIdx).StopNote(0)
-            thisPSGStatus.NoteOn(2) = False
+            midiCh.StopNote(0)
 
             '' Stop Tone3
             'Dim midichIdx As Byte =
@@ -566,14 +504,20 @@ Public Class MidiExporter
 
     Protected Overrides Sub PSG_NoiseAttenChanged(ByRef ch As PSG.PSGChannel)
         With ch
-            Dim midichIdx As Byte = 9
+            Dim track As Track =
+                NoiseTrack
+            Dim midiChIdx As Byte =
+                9
+            Dim midiCh As Channel =
+                track.Channel(midiChIdx)
+
             'Play Noise
             If .Atten = PSG_Atten_Max Then
-                PSGSSGTrack.Channel(midichIdx).StopNote(0) 'FMTrack.Channel(midichIdx).StopNote(0)
+                midiCh.StopNote(0)
             Else
                 Dim vel As Byte =
                 If(.Atten = 15, 0, PSG_SSG_Midi_Ref_Vol - (.Atten * 8))
-                PSGSSGTrack.Channel(midichIdx).PlayNote(New Note(Percussion.Cabasa, 0), vel, 0) 'FMTrack.Channel(midichIdx).PlayNote(New Note(Percussion.Cabasa, 0), vel, 0)
+                midiCh.PlayNote(New Note(Percussion.Cabasa, 0), vel, 0)
             End If
         End With
     End Sub
@@ -609,9 +553,12 @@ Public Class MidiExporter
             HHVel = If(.HHVol = 15, 0, 127 - (.HHVol * 8))
         End With
 
-        Dim midichIdx As Byte = 9
+        Dim midiChIdx As Integer =
+            9
+        Dim midiCh As Channel =
+            PercussionTrack.Channel(midiChIdx) '(.Index) 
 
-        With FMTrack.Channel(midichIdx)
+        With midiCh
             If regs.BD AndAlso BDVel <> 0 Then
                 .PlayNote(New Note(Percussion.BassDrum1, 0), BDVel, 0)
             Else
@@ -651,9 +598,11 @@ Public Class MidiExporter
                 fNote *= 4
                 Dim note As New Note(fNote)
 
-                Dim midichIdx As Byte =
+                Dim trkIdx As Byte =
                     .Index
-                FMTrack.Channel(midichIdx).BendPitch(note, 0)
+                Dim midiCh As Channel =
+                    FMTracks(trkIdx).Channel(0)
+                midiCh.BendPitch(note, 0)
             End If
             thisOPLLStatus.WasPrevFNumWriteHi(.Index) = False
         End With
@@ -661,14 +610,18 @@ Public Class MidiExporter
 
     Protected Overrides Sub OPLL_SusKeyBlockFNumHiChanged(ByRef ch As OPLL.OPLLChannel)
         With ch
-            Dim midichIdx As Byte =
+            Dim trkIdx As Byte =
                 .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiCh As Channel =
+                track.Channel(0)
 
             Select Case .Sus
                 Case True
-                    FMTrack.AddControllerChangeEvent(midichIdx, ControllerType.SoundReleaseTime, 64)
+                    track.AddControllerChangeEvent(0, ControllerType.SoundReleaseTime, 64)
                 Case False
-                    FMTrack.AddControllerChangeEvent(midichIdx, ControllerType.SoundReleaseTime, 0)
+                    track.AddControllerChangeEvent(0, ControllerType.SoundReleaseTime, 0)
             End Select
 
             Select Case .Key
@@ -680,17 +633,16 @@ Public Class MidiExporter
                     Dim note As New Note(fNote)
 
                     If thisOPLLStatus.NoteOn(.Index) Then
-                        FMTrack.Channel(midichIdx).BendPitch(note, 0)
+                        midiCh.BendPitch(note, 0) 'FMTrack.Channel(midichIdx).BendPitch(note, 0)
                     Else
                         Dim vel As Integer =
                             If(.Vol = 15, 0, 127 - (.Vol * 8))
-
-                        FMTrack.Channel(midichIdx).PlayNote(note, vel, 0)
+                        midiCh.PlayNote(note, vel, 0) 'FMTrack.Channel(midichIdx).PlayNote(note, vel, 0)
                         thisOPLLStatus.NoteOn(.Index) = True
                     End If
 
                 Case False
-                    FMTrack.Channel(midichIdx).StopNote(0)
+                    midiCh.StopNote(0) 'FMTrack.Channel(midichIdx).StopNote(0)
                     thisOPLLStatus.NoteOn(.Index) = False
             End Select
             thisOPLLStatus.WasPrevFNumWriteHi(.Index) = True
@@ -698,12 +650,8 @@ Public Class MidiExporter
     End Sub
 
     Protected Overrides Sub OPLL_InstVolChanged(ByRef ch As OPLL.OPLLChannel)
-        Dim midichIdx As Byte
-        Dim midiProg As ProgramValue
-        Dim midiVol As Single
-
         With ch
-            midichIdx = .Index
+            Dim midiProg As ProgramValue
 
             Select Case .Inst
                 Case OPLL.InstType.User
@@ -740,14 +688,22 @@ Public Class MidiExporter
                     midiProg = ProgramValue.ElectricGuitarJazz
             End Select
 
-            midiVol =
+            Dim midiVol As Single =
                 If(ch.Vol = 15, 0, 127 - (ch.Vol * 8))
-        End With
 
-        'Add to midi track
-        With FMTrack.Channel(midichIdx)
-            .ChangeProgram(midiProg)
-            .ChangeVolume(midiVol)
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiCh As Channel =
+                track.Channel(0)
+
+            'Add to midi track
+            With midiCh
+                .ChangeProgram(midiProg)
+                .ChangeVolume(midiVol)
+            End With
+
         End With
 
     End Sub
@@ -772,8 +728,13 @@ Public Class MidiExporter
         With chip.Registers
             Dim ch As OPM.OPMChannel =
                 chip.Channel(.Ch)
+            Dim trkIdx As Byte =
+                .Ch
+            Dim track As Track =
+                FMTracks(trkIdx)
             Dim midiCh As Channel =
-                FMTrack.Channel(.Ch)
+                track.Channel(0)
+
             If .KeyOn = 0 Then
                 midiCh.StopNote(0)
             Else
@@ -806,9 +767,16 @@ Public Class MidiExporter
                     End If
                 End With
             Next
-            Dim midiCh As Channel =
-                FMTrack.Channel(OPN_Base_Midi_Ch_Num + ch.Index)
-            midiCh.ChangeVolume(OPM_Midi_Ref_Vol - tl)
+
+            With ch
+                Dim trkIdx As Byte =
+                    .Index
+                Dim track As Track =
+                    FMTracks(trkIdx)
+                Dim midiCh As Channel =
+                    track.Channel(0)
+                midiCh.ChangeVolume(OPM_Midi_Ref_Vol - tl)
+            End With
         End If
     End Sub
 
@@ -822,8 +790,13 @@ Public Class MidiExporter
 
     Private Sub OPM_KeyCodeOrFractionChanged(ByRef ch As OPM.OPMChannel)
         With ch
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
             Dim midiCh As Channel =
-                FMTrack.Channel(OPM_Base_Midi_Ch_Num + .Index)
+                track.Channel(0)
+
             If midiCh.NoteOn(0) = True Then
                 'Dim fnote As Single =
                 '    OPM.GetFNote(.Note, .Octave, .KeyFrac, .Op(3).Mul, .Chip.MasterClockFreq)
@@ -850,9 +823,12 @@ Public Class MidiExporter
                 pan = ControllerValue.PanRight
             End If
 
-            Dim midiChIdx As Integer =
-                OPN_Base_Midi_Ch_Num + .Index
-            FMTrack.AddPanChangeEvent(midiChIdx, pan)
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiChIdx As Integer = 0
+            track.AddPanChangeEvent(midiChIdx, pan)
         End With
 
     End Sub
@@ -935,7 +911,12 @@ Public Class MidiExporter
         'Special handing for Channel 3 Special Mode
         If isCh3SpMode Then
             For opIdx As Integer = 0 To 2
-                With FMTrack.Channel(OPN_Ch3Sp_Base_Midi_Ch_Num + opIdx)
+                Dim trkIdx As Byte =
+                    opIdx
+                Dim track As Track =
+                    FMSpecialTracks(trkIdx)
+
+                With track.Channel(0) 'FMTrack.Channel(OPN_Ch3Sp_Base_Midi_Ch_Num + opIdx)
                     If thisOPNStatus.OpOn(chIdx, opIdx) Then
                         If thisOPNStatus.PrevOpOn(chIdx, opIdx) = False Then
                             Dim op As OPN.OPNOp =
@@ -953,7 +934,7 @@ Public Class MidiExporter
         End If
 
         Dim midiCh As Channel =
-            FMTrack.Channel(OPN_Base_Midi_Ch_Num + chIdx)
+            FMTracks(chIdx).Channel(0) 'FMTrack.Channel(OPN_Base_Midi_Ch_Num + chIdx)
 
         If thisOPNStatus.OpOn(chIdx, 3) Then
             'midiCh.PlayNote(New Note(fNote(3)), 127 - ch.Op(3).TL, 0)
@@ -973,8 +954,12 @@ Public Class MidiExporter
     Protected Overrides Sub OPN_BlockFNumChanged(ByRef ch As OPN.OPNChannel)
         With ch
             If thisOPNStatus.KeyOn(.Index) Then
+                Dim trkIdx As Byte =
+                    .Index
+                Dim track As Track =
+                    FMTracks(trkIdx)
                 Dim midiCh As Channel =
-                    FMTrack.Channel(OPN_Base_Midi_Ch_Num + .Index)
+                    track.Channel(0) 'FMTrack.Channel(OPN_Base_Midi_Ch_Num + .Index)
                 Dim fNote As Single =
                     OPN.GetFNote(.Block, .FNum, .Op(3).DT, .Op(3).Multi, .Chip.IntSampleClockFreq)
                 midiCh.BendPitch(fNote, 0)
@@ -988,11 +973,16 @@ Public Class MidiExporter
 
         With chip.Registers
             If (.Ch3Mode = OPN.Ch3Mode.Normal) And (oldCh3Mode <> OPN.Ch3Mode.Normal) Then
+                Dim trkIdx As Byte =
+                    2
+                Dim track As Track =
+                    FMTracks(trkIdx)
                 Dim midiCh As Channel =
-                    FMTrack.Channel(OPN_Base_Midi_Ch_Num + 2)
+                    track.Channel(0)
                 midiCh.StopNote(0)
                 For i As Integer = 0 To 2
-                    midiCh = FMTrack.Channel(OPN_Ch3Sp_Base_Midi_Ch_Num + i)
+                    track = FMSpecialTracks(i)
+                    midiCh = track.Channel(0)
                     midiCh.StopNote(0)
                 Next
             End If
@@ -1012,8 +1002,12 @@ Public Class MidiExporter
                 Dim fNote As Single =
                     OPN.GetFNote(block, fnum, .DT, .Multi, chip.IntSampleClockFreq)
 
+                Dim trkIdx As Byte =
+                    opIdx
+                Dim track As Track =
+                    FMSpecialTracks(trkIdx)
                 Dim midiCh As Channel =
-                    FMTrack.Channel(OPN_Ch3Sp_Base_Midi_Ch_Num + opIdx)
+                    track.Channel(0) 'FMTrack.Channel(OPN_Ch3Sp_Base_Midi_Ch_Num + opIdx)
                 midiCh.BendPitch(fNote, 0)
             End If
         End With
@@ -1021,45 +1015,62 @@ Public Class MidiExporter
     End Sub
 
     Protected Overrides Sub OPN_TLChanged(ByRef op As OPN.OPNOp)
-        'Get average TL from all operators
-        If op.Index = 3 Then
-            Dim ch As OPN.OPNChannel =
-                op.Channel
-            Dim tl As Integer =
-                ch.Op(3).TL
-            'For i As Integer = 0 To 2
-            '    With ch.Op(i)
-            '        If .IsCarrier Then
-            '            tl += .TL
-            '            tl \= 2
-            '        End If
-            '    End With
-            'Next
+        If op.Index <> 3 Then Exit Sub
 
-            Dim dB As Single =
-                -(tl * OPN.dB_Per_TL_Step)
-            Dim midiVol As Byte =
-                GetMidiVolume(dB)
-            Dim midiCh As Channel =
-                FMTrack.Channel(OPN_Base_Midi_Ch_Num + op.Channel.Index)
-            midiCh.ChangeVolume(midiVol)
-        End If
+        'Get average TL from all operators
+        Dim ch As OPN.OPNChannel =
+            op.Channel
+        Dim tl As Integer =
+            ch.Op(3).TL
+        For i As Integer = 0 To 2
+            With ch.Op(i)
+                If .IsCarrier Then
+                    tl += .TL
+                    tl \= 2
+                End If
+            End With
+        Next
+
+        'Dim dB As Single =
+        '    -(tl * OPN.dB_Per_TL_Step)
+        Dim midiVol As Byte =
+            127 - tl 'GetMidiVolume(dB)
+        Dim trkIdx As Byte =
+            op.Channel.Index
+        Dim track As Track =
+            FMTracks(trkIdx)
+        Dim midiCh As Channel =
+            track.Channel(0) 'FMTrack.Channel(OPN_Base_Midi_Ch_Num + op.Channel.Index)
+
+        midiCh.ChangeVolume(midiVol)
 
     End Sub
 
     Protected Overrides Sub OPN_KSARChanged(ByRef op As OPN.OPNOp)
+        If op.Index <> 3 Then Exit Sub
+
         With op
-            Dim midichIdx As Integer =
-                OPN_Base_Midi_Ch_Num + .Channel.Index
-            FMTrack.AddControllerChangeEvent(midichIdx, ControllerType.SoundAttackTime, (31 - .AR) * 8)
+            Dim trkIdx As Byte =
+                .Channel.Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'OPN_Base_Midi_Ch_Num + .Channel.Index
+            track.AddControllerChangeEvent(midiChIdx, ControllerType.SoundAttackTime, (31 - .AR) * 8)
         End With
     End Sub
 
     Protected Overrides Sub OPN_SLRRChanged(ByRef op As OPN.OPNOp)
+        If op.Index <> 3 Then Exit Sub
+
         With op
-            Dim midichIdx As Integer =
-                OPN_Base_Midi_Ch_Num + .Channel.Index
-            FMTrack.AddControllerChangeEvent(midichIdx, ControllerType.SoundReleaseTime, .RR * 8)
+            Dim trkIdx As Byte =
+                .Channel.Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'OPN_Base_Midi_Ch_Num + .Channel.Index
+            track.AddControllerChangeEvent(midiChIdx, ControllerType.SoundReleaseTime, .RR * 8)
         End With
     End Sub
 
@@ -1075,8 +1086,14 @@ Public Class MidiExporter
                 pan = ControllerValue.PanRight
             End If
 
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0
             Dim midiCh As Channel =
-                FMTrack.Channel(OPN_Base_Midi_Ch_Num + .Index)
+                track.Channel(midiChIdx) 'FMTrack.Channel(OPN_Base_Midi_Ch_Num + .Index)
             midiCh.ChangePan(pan)
         End With
     End Sub
@@ -1112,9 +1129,10 @@ Public Class MidiExporter
             TCVel = 127 - (.Channel(8).Op(1).TL * 2)
         End With
 
-        Dim midichIdx As Byte = 9
+        Dim midiChIdx As Integer =
+            9
 
-        With FMTrack.Channel(midichIdx)
+        With PercussionTrack.Channel(midiChIdx) 'FMTrack.Channel(midiChIdx)
             If regs.BD Then
                 .PlayNote(New Note(Percussion.BassDrum1, 0), BDVel, 0)
             Else
@@ -1157,8 +1175,14 @@ Public Class MidiExporter
                 If(.TL = 63, 0, 127 - (.TL * 2))
         End With
 
+        Dim trkIdx As Byte =
+            op.Channel.Index
+        Dim track As Track =
+            FMTracks(trkIdx)
+        Dim midiChIdx As Integer =
+            0
         Dim midiCh As Channel =
-            FMTrack.Channel(op.Channel.Index)
+            FMTracks(trkIdx).Channel(midiChIdx) 'FMTrack.Channel(op.Channel.Index)
 
         'Add to midi track
         With midiCh
@@ -1177,8 +1201,14 @@ Public Class MidiExporter
                 fNote *= 4
                 Dim note As New Note(fNote)
 
+                Dim trkIdx As Byte =
+                    .Index
+                Dim track As Track =
+                    FMTracks(trkIdx)
+                Dim midiChIdx As Integer =
+                    0
                 Dim midiCh As Channel =
-                    FMTrack.Channel(.Index)
+                    FMTracks(trkIdx).Channel(midiChIdx) 'FMTrack.Channel(.Index)
                 midiCh.BendPitch(note, 0)
             End If
             thisOPLStatus.WasPrevFNumWriteHi(.Index) = False
@@ -1187,8 +1217,14 @@ Public Class MidiExporter
 
     Protected Overrides Sub OPL_KeyOnBlockFNumHiChanged(ByRef ch As OPL.OPLChannel)
         With ch
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                FMTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0
             Dim midiCh As Channel =
-                FMTrack.Channel(.Index)
+                FMTracks(trkIdx).Channel(midiChIdx) 'FMTrack.Channel(.Index)
 
             Select Case .KeyOn
                 Case True
@@ -1232,11 +1268,18 @@ Public Class MidiExporter
     Protected thisSSGStatus As New SSGStatus
     Protected Overrides Sub SSG_IONoiseToneCtrlChanged(chip As SSG.Chip, ioEn() As Boolean, noiseEn() As Boolean, toneEn() As Boolean)
         For chIdx = 0 To 2
-            Dim midichIdx As Byte =
-                PSG_SSG_Base_Midi_Ch_Num + chIdx
+            Dim trkIdx As Byte =
+                chIdx
+            Dim track As Track =
+                PSGSSGToneTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+            Dim midiCh As Channel =
+                track.Channel(midiChIdx)
+
             If toneEn(chIdx) = False Then
                 If thisSSGStatus.NoteOn(chIdx) Then
-                    FMTrack.Channel(midichIdx).StopNote(0)
+                    midiCh.StopNote(0)
                     thisSSGStatus.NoteOn(chIdx) = False
                 End If
             End If
@@ -1246,18 +1289,24 @@ Public Class MidiExporter
     Protected SSGLevelToMidiVol As Byte() =
         {0, 16, 26, 36, 46, 56, 66, 75, 84, 92, 100, 107, 114, 120, 124, 127}
     Protected Overrides Sub SSG_ModeLevelChanged(chip As SSG.Chip, chIdx As Integer, mode As Boolean, level As UInteger)
-        Dim midichIdx As Byte =
-            PSG_SSG_Base_Midi_Ch_Num + chIdx
+        Dim trkIdx As Byte =
+            chIdx
+        Dim track As Track =
+            PSGSSGToneTracks(trkIdx)
+        Dim midiChIdx As Integer =
+            0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+        Dim midiCh As Channel =
+            track.Channel(midiChIdx)
 
         If level = 0 Then
             If thisSSGStatus.NoteOn(chIdx) Then
-                FMTrack.Channel(midichIdx).StopNote(0)
+                midiCh.StopNote(0)
                 thisSSGStatus.NoteOn(chIdx) = False
             End If
         Else
             Dim vol As Single =
                 SSGLevelToMidiVol(level)
-            FMTrack.Channel(midichIdx).ChangeVolume(vol)
+            midiCh.ChangeVolume(vol)
 
             If (thisSSGStatus.OldLevel(chIdx) = 0) And (level <> 0) Then
                 With chip.Registers
@@ -1265,7 +1314,7 @@ Public Class MidiExporter
                         Dim fNote As Single =
                             SSG.GetFNote(.FNum(chIdx), chip.IntSampleClockFreq)
                         Dim note As New Note(fNote)
-                        FMTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
+                        midiCh.PlayNote(note, Options.Velocity, 0)
                         thisSSGStatus.NoteOn(chIdx) = True
                     End If
                 End With
@@ -1310,22 +1359,28 @@ Public Class MidiExporter
     End Sub
 
     Protected Overrides Sub SSG_FNumChanged(chip As SSG.Chip, chIdx As Integer, fnum As UInteger)
-        Dim midichIdx As Byte =
-            PSG_SSG_Base_Midi_Ch_Num + chIdx
+        Dim trkIdx As Byte =
+            chIdx
+        Dim track As Track =
+            PSGSSGToneTracks(trkIdx)
+        Dim midiChIdx As Integer =
+            0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+        Dim midiCh As Channel =
+            track.Channel(midiChIdx)
 
         Dim fnote As Single =
             SSG.GetFNote(fnum, chip.IntSampleClockFreq)
 
         If fnum < (chip.IntSampleClockFreq / (chip.ExtSampleClockFreq / 2)) Then
-            FMTrack.Channel(midichIdx).StopNote(0)
+            midiCh.StopNote(0)
             thisSSGStatus.NoteOn(chIdx) = False
         Else
             Dim note As New Note(fnote)
 
             If thisSSGStatus.NoteOn(chIdx) Then
-                FMTrack.Channel(midichIdx).BendPitch(note, 0)
+                midiCh.BendPitch(note, 0)
             Else
-                FMTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
+                midiCh.PlayNote(note, Options.Velocity, 0)
                 thisSSGStatus.NoteOn(chIdx) = True
             End If
 
@@ -1361,10 +1416,10 @@ Public Class MidiExporter
                 thisSegaPCMStatus.SegaPCMVoiceKey(.Index)
 
             If PCMVoiceDict.ContainsKey(key) Then
-                Dim voi As MidiVoice =
+                Dim voice As MidiVoice =
                     PCMVoiceDict(key)
 
-                If TypeOf (voi) Is MelodicMidiVoice Then
+                If TypeOf (voice) Is MelodicMidiVoice Then
                     'Change pan
                     Dim panL As Integer =
                         .Vol(0) \ 2
@@ -1372,8 +1427,16 @@ Public Class MidiExporter
                         .Vol(1) \ 2
                     Dim pan As Integer =
                         ControllerValue.PanCenter - panL + panR
+
+                    Dim trkIdx As Byte =
+                        .Index
+                    Dim track As Track =
+                        PCMMelodyTracks(trkIdx)
+                    Dim midiChIdx As Integer =
+                        0
                     Dim midiCh As Channel =
-                        PCMTrack.Channel(.Index)
+                        track.Channel(midiChIdx)
+
                     midiCh.ChangePan(pan)
                 End If
 
@@ -1417,8 +1480,14 @@ Public Class MidiExporter
                                 Dim mv As MelodicMidiVoice =
                                     PCMVoiceDict(key)
 
+                                Dim trkIdx As Byte =
+                                    .Index
+                                Dim track As Track =
+                                    PCMMelodyTracks(trkIdx)
+                                Dim midiChIdx As Integer =
+                                    0
                                 Dim midiCh As Channel =
-                                    PCMTrack.Channel(.Index)
+                                    track.Channel(midiChIdx)
 
                                 '    midiCh.ChangeProgram(mv.Program)
 
@@ -1451,8 +1520,14 @@ Public Class MidiExporter
                                     63 + vol
                                 vel = Math.Min(vel, VelocityValue.Max)
 
+                                Dim trkIdx As Byte =
+                                    .Index
+                                Dim track As Track =
+                                    PercussionTrack
+                                Dim midiChIdx As Integer =
+                                    9
                                 Dim midiCh As Channel =
-                                    PCMTrack.Channel(9)
+                                    track.Channel(midiChIdx)
 
                                 midiCh.StopNote(.Index)
                                 midiCh.PlayNote(New Note(perc, 0), vel, .Index)
@@ -1493,16 +1568,28 @@ Public Class MidiExporter
                         PCMVoiceDict(key)
                     Dim noteIndex As Integer = 0
                     For Each note As Note In mv.Note
+                        Dim trkIdx As Byte =
+                            .Index
+                        Dim track As Track =
+                            PCMMelodyTracks(trkIdx)
+                        Dim midiChIdx As Integer =
+                            0
                         Dim midiCh As Channel =
-                            PCMTrack.Channel(.Index)
+                            track.Channel(midiChIdx)
+
                         midiCh.StopNote(noteIndex)
                         noteIndex += 1
                     Next
 
                 ElseIf TypeOf (voi) Is PercussiveMidiVoice Then
-
+                    Dim trkIdx As Byte =
+                        .Index
+                    Dim track As Track =
+                        PercussionTrack
+                    Dim midiChIdx As Integer =
+                        9
                     Dim midiCh As Channel =
-                        PCMTrack.Channel(9)
+                        track.Channel(midiChIdx)
 
                     midiCh.StopNote(.Index)
 

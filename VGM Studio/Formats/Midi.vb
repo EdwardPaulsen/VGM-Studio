@@ -547,10 +547,10 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(type As MessageType, channel As ChannelValue)
+        Sub New(type As MessageType, channelIndex As ChannelValue)
             MyBase.New()
             With DataList
-                .Add(type Or (channel And &HF))
+                .Add(type Or (channelIndex And &HF))
             End With
         End Sub
     End Class
@@ -568,8 +568,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, note As NoteNumber, velocity As VelocityValue)
-            MyBase.New(MessageType.NoteOff, channel)
+        Sub New(channelIndex As ChannelValue, note As NoteNumber, velocity As VelocityValue)
+            MyBase.New(MessageType.NoteOff, channelIndex)
 
             With DataList
                 .Add(note And NoteNumber.Max)
@@ -592,8 +592,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, note As NoteNumber, velocity As VelocityValue)
-            MyBase.New(MessageType.NoteOn, channel)
+        Sub New(channelIndex As ChannelValue, note As NoteNumber, velocity As VelocityValue)
+            MyBase.New(MessageType.NoteOn, channelIndex)
 
             With DataList
                 .Add(note And NoteNumber.Max)
@@ -616,8 +616,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, note As NoteNumber, aftertouch As VelocityValue)
-            MyBase.New(MessageType.NoteAftertouch, channel)
+        Sub New(channelIndex As ChannelValue, note As NoteNumber, aftertouch As VelocityValue)
+            MyBase.New(MessageType.NoteAftertouch, channelIndex)
 
             With DataList
                 .Add(note And NoteNumber.Max)
@@ -640,8 +640,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, controller As ControllerType, value As ControllerValue)
-            MyBase.New(MessageType.ControllerChange, channel)
+        Sub New(channelIndex As ChannelValue, controller As ControllerType, value As ControllerValue)
+            MyBase.New(MessageType.ControllerChange, channelIndex)
 
             With DataList
                 .Add(controller)
@@ -658,8 +658,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, program As ProgramValue)
-            MyBase.New(MessageType.ProgramChange, channel)
+        Sub New(channelIndex As ChannelValue, program As ProgramValue)
+            MyBase.New(MessageType.ProgramChange, channelIndex)
 
             With DataList
                 .Add(program)
@@ -675,8 +675,8 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, aftertouch As ProgramValue)
-            MyBase.New(MessageType.ChannelAftertouch, channel)
+        Sub New(channelIndex As ChannelValue, aftertouch As ProgramValue)
+            MyBase.New(MessageType.ChannelAftertouch, channelIndex)
 
             With DataList
                 .Add(aftertouch)
@@ -692,27 +692,22 @@ Public Class Midi
             End Get
         End Property
 
-        Sub New(channel As ChannelValue, value As PitchWheelValue)
-            MyBase.New(MessageType.PitchBend, channel)
+        Sub New(channelIndex As ChannelValue, value As PitchWheelValue)
+            MyBase.New(MessageType.PitchBend, channelIndex)
 
             With DataList
                 .AddRange(ValueToBytes(value))
             End With
         End Sub
 
-        'Sub New(channel As ChannelValue, semitones As Single, range As Integer)
-        '    MyBase.New(EventType.PitchWheel, New PitchWheel(semitones).Value(range))
-        'End Sub
-
-        Private Function ValueToBytes(value As PitchWheelValue) As Byte()
+        Shared Function ValueToBytes(value As PitchWheelValue) As Byte()
             'Value is in LSB, MSB (fine, coarse) order
             Return {value And &H7F, (value >> 7) And &H7F}
         End Function
 
-        Private Function BytesToValue(bytes As Byte()) As PitchWheelValue
+        Shared Function BytesToValue(bytes As Byte()) As PitchWheelValue
             Dim value As PitchWheelValue =
-                (bytes(1) << 7) Or CUShort(bytes(0))
-            'value += bytes(0)
+                (CUShort(bytes(1)) << 7) Or bytes(0)
             Return value And PitchWheelValue.Max
         End Function
 
@@ -951,71 +946,41 @@ Public Class Midi
 
     Public Class Sequence
 
-        Private _Tracks As Dictionary(Of String, Track)
-        Public Property Tracks As Dictionary(Of String, Track)
+        Private _Tracks As List(Of Track)
+        Public Property Tracks As List(Of Track)
             Get
                 Return _Tracks
             End Get
-            Private Set(value As Dictionary(Of String, Track))
+            Protected Set(value As List(Of Track))
                 _Tracks = value
             End Set
         End Property
 
         Sub New()
-            'Initalize tracks
-            Tracks = New Dictionary(Of String, Track)
-        End Sub
-
-        Public Sub AddTrack(key As String, track As Track)
-            With track
-                Tracks.Add(key, track)
-            End With
+            Tracks = New List(Of Track)
         End Sub
 
         Public Sub Tick(ticks As ULong)
-            'For Each track As Track In Tracks
-            '    track.Tick(ticks)
-            'Next
-            For Each kvp As KeyValuePair(Of String, Track) In Tracks
-                kvp.Value.Tick(ticks)
+            For Each track As Track In Tracks
+                track.Tick(ticks)
             Next
         End Sub
 
         Public Sub Tick(ticks As Single)
-            'For Each track As Track In Tracks
-            '    track.Tick(ticks)
-            'Next
-            For Each kvp As KeyValuePair(Of String, Track) In Tracks
-                kvp.Value.Tick(ticks)
+            For Each track As Track In Tracks
+                track.Tick(ticks)
+            Next
+        End Sub
+
+        Public Sub Close()
+            For Each track As Track In Tracks
+                track.Close()
             Next
         End Sub
 
     End Class
 
     Public Class Track
-
-        'Public ReadOnly Property Index As Integer
-        '    Get
-        '        Dim idx As Integer = 0
-        '        For Each track As Track In Sequence.Tracks
-        '            If track Is Me Then
-        '                Return idx
-        '            End If
-        '            idx += 1
-        '        Next
-        '        Return -1
-        '    End Get
-        'End Property
-
-        'Private _Sequence As Sequence
-        'Public Property Sequence As Sequence
-        '    Get
-        '        Return Sequence
-        '    End Get
-        '    Protected Set(value As Sequence)
-        '        _Sequence = value
-        '    End Set
-        'End Property
 
         Private _Name As String
         Public Property Name As String
@@ -1102,7 +1067,7 @@ Public Class Midi
             Me.Name = name
             ReDim Channel(ChannelValue.Max)
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
-                Channel(chIdx) = New Channel(Me, chIdx, Midi.Channel.StatusType.Ready)
+                Channel(chIdx) = New Channel(chIdx, Me, Midi.Channel.StatusType.Ready)
             Next
             Data = New List(Of Byte)
             IsOpen = True
@@ -1120,86 +1085,86 @@ Public Class Midi
             Data.AddRange(dt.Data)
         End Sub
 
-        Public Sub AddEvent(midievent As MidiEvent)
+        Public Sub AddEvent(midiEvent As MidiEvent)
             If IsClosed Then Exit Sub
 
             AddDeltaTime(New DeltaTime(Ticks))
             Ticks = 0
-            Data.AddRange(midievent.Data)
+            Data.AddRange(midiEvent.Data)
 
-            If TypeOf (midievent) Is EndOfTrackEvent Then
+            If TypeOf (midiEvent) Is EndOfTrackEvent Then
                 IsClosed = True
             End If
         End Sub
 
-        Public Sub AddNoteOffEvent(channel As ChannelValue, note As Note, velocity As VelocityValue, noteIndex As Integer)
-            AddEvent(New NoteOffEvent(channel, note.Number, velocity))
+        Public Sub AddNoteOffEvent(channelIndex As ChannelValue, note As Note, velocity As VelocityValue, noteIndex As Integer)
+            AddEvent(New NoteOffEvent(channelIndex, note.Number, velocity))
 
-            With Me.Channel(channel)
+            With Channel(channelIndex)
                 .NoteOn(noteIndex) = False
                 .Note(noteIndex) = note
                 .Velocity(noteIndex) = velocity
             End With
         End Sub
 
-        Public Sub AddNoteOnEvent(channel As ChannelValue, note As Note, velocity As VelocityValue, noteIndex As Integer)
-            AddEvent(New NoteOnEvent(channel, note.Number, velocity))
+        Public Sub AddNoteOnEvent(channelIndex As ChannelValue, note As Note, velocity As VelocityValue, noteIndex As Integer)
+            AddEvent(New NoteOnEvent(channelIndex, note.Number, velocity))
 
-            With Me.Channel(channel)
+            With Channel(channelIndex)
                 .NoteOn(noteIndex) = True
                 .Note(noteIndex) = note
                 .Velocity(noteIndex) = velocity
             End With
         End Sub
 
-        Public Sub AddNoteAftertouchEvent(channel As ChannelValue, note As NoteNumber, aftertouch As VelocityValue)
-            AddEvent(New NoteAftertouchEvent(channel, note, aftertouch))
+        Public Sub AddNoteAftertouchEvent(channelIndex As ChannelValue, note As NoteNumber, aftertouch As VelocityValue)
+            AddEvent(New NoteAftertouchEvent(channelIndex, note, aftertouch))
         End Sub
 
-        Public Sub AddControllerChangeEvent(channel As ChannelValue, controller As ControllerType, value As ControllerValue)
-            AddEvent(New ControllerChangeEvent(channel, controller, value))
+        Public Sub AddControllerChangeEvent(channelIndex As ChannelValue, controller As ControllerType, value As ControllerValue)
+            AddEvent(New ControllerChangeEvent(channelIndex, controller, value))
         End Sub
 
-        Public Sub AddVolumeChangeEvent(channel As ChannelValue, volume As ControllerValue)
-            AddEvent(New ControllerChangeEvent(channel, ControllerType.Volume, volume))
-            With Me.Channel(channel)
+        Public Sub AddVolumeChangeEvent(channelIndex As ChannelValue, volume As ControllerValue)
+            AddEvent(New ControllerChangeEvent(channelIndex, ControllerType.Volume, volume))
+            With Channel(channelIndex)
                 .Volume = volume
             End With
         End Sub
 
-        Public Sub AddPanChangeEvent(channel As ChannelValue, pan As ControllerValue)
-            If Me.Channel(channel).Pan <> pan Then
-                AddEvent(New ControllerChangeEvent(channel, ControllerType.Pan, pan))
-                With Me.Channel(channel)
+        Public Sub AddPanChangeEvent(channelIndex As ChannelValue, pan As ControllerValue)
+            If Channel(channelIndex).Pan <> pan Then
+                AddEvent(New ControllerChangeEvent(channelIndex, ControllerType.Pan, pan))
+                With Channel(channelIndex)
                     .Pan = pan
                 End With
             End If
         End Sub
 
-        Public Sub AddRPNPitchBendRangeEvent(channel As ChannelValue, semitones As Byte, cents As Byte)
-            AddEvent(New ControllerChangeEvent(channel, 101, 0))
-            AddEvent(New ControllerChangeEvent(channel, 100, 0))
+        Public Sub AddRPNPitchBendRangeEvent(channelIndex As ChannelValue, semitones As Byte, cents As Byte)
+            AddEvent(New ControllerChangeEvent(channelIndex, 101, 0))
+            AddEvent(New ControllerChangeEvent(channelIndex, 100, 0))
 
-            AddEvent(New ControllerChangeEvent(channel, 6, semitones))
-            AddEvent(New ControllerChangeEvent(channel, 38, cents))
+            AddEvent(New ControllerChangeEvent(channelIndex, 6, semitones))
+            AddEvent(New ControllerChangeEvent(channelIndex, 38, cents))
 
-            Me.Channel(channel).PitchBendRange = semitones
+            Channel(channelIndex).PitchBendRange = semitones
         End Sub
 
-        Public Sub AddProgramChangeEvent(channel As ChannelValue, program As ProgramValue)
-            AddEvent(New ProgramChangeEvent(channel, program))
-            With Me.Channel(channel)
+        Public Sub AddProgramChangeEvent(channelIndex As ChannelValue, program As ProgramValue)
+            AddEvent(New ProgramChangeEvent(channelIndex, program))
+            With Channel(channelIndex)
                 .Program = program
             End With
         End Sub
 
-        Public Sub AddChannelAftertouchEvent(channel As ChannelValue, aftertouch As VelocityValue)
-            AddEvent(New ChannelAftertouchEvent(channel, aftertouch))
+        Public Sub AddChannelAftertouchEvent(channelIndex As ChannelValue, aftertouch As VelocityValue)
+            AddEvent(New ChannelAftertouchEvent(channelIndex, aftertouch))
         End Sub
 
-        Public Sub AddPitchWheelEvent(channel As ChannelValue, pitchWheel As PitchWheel)
-            AddEvent(New PitchWheelEvent(channel, pitchWheel.Value))
-            With Me.Channel(channel)
+        Public Sub AddPitchWheelEvent(channelIndex As ChannelValue, pitchWheel As PitchWheel)
+            AddEvent(New PitchWheelEvent(channelIndex, pitchWheel.Value))
+            With Channel(channelIndex)
                 .PitchWheel = pitchWheel
             End With
         End Sub
@@ -1274,7 +1239,7 @@ Public Class Midi
 
         Public Status As StatusType
 
-        Sub New(ByRef track As Track, index As Integer, initialStatus As StatusType)
+        Sub New(index As Integer, ByRef track As Track, initialStatus As StatusType)
             Me.Track = track
             Me.Index = index
             Reset(initialStatus)

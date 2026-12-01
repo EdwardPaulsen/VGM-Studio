@@ -11,22 +11,22 @@ Public Class OPLL
 #Region "Constants"
 
     ' Operator count per voice
-    Public Const Op_Count As Integer = 2
+    Public Const Op_Count As UInteger = 2
 
     ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As Integer = 4
+    Public Const Cycles_Per_Slot As UInteger = 4
 
 #End Region
 
 #Region "Shared Methods"
 
     Const PhaseIncMax As UInteger = (1 << 19) - 1
-    Shared Function GetFNote(block As UInteger, fnum As UInteger, multi As UInteger, sampleClockFreq As Single) As Single
+    Shared Function GetFNote(block As UInteger, fnum As UInteger, multi As UInteger, sampleClockFreq As Double) As Double
         Dim phaseInc As UInteger =
             GetPhaseInc(block, fnum, multi)
         Return sampleClockFreq * (phaseInc / PhaseIncMax)
     End Function
-    Shared Function GetFNote(block As UInteger, fnum As UInteger, sampleClockFreq As Single) As Single
+    Shared Function GetFNote(block As UInteger, fnum As UInteger, sampleClockFreq As Double) As Double
         Return GetFNote(block, fnum, 1, sampleClockFreq)
     End Function
 
@@ -170,7 +170,6 @@ Public Class OPLL
             Me.Chip = chip
         End Sub
 
-
     End Class
 
     Public Class OPLLOp
@@ -243,89 +242,26 @@ Public Class OPLL
 
 #End Region
 
-    Public MustInherit Class Chip
+    Public MustInherit Class Chip : Inherits FMChip
 
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Protected _MasterClockFreq As Long
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public Property MasterClockFreq() As Long
+        Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return _MasterClockFreq
-            End Get
-            Protected Set(value As Long)
-                _MasterClockFreq = value
-            End Set
-        End Property
-
-        Protected _IntSampleClockFreq As Single
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public Property IntSampleClockFreq() As Single
-            Get
-                Return _IntSampleClockFreq
-            End Get
-            Protected Set(value As Single)
-                _IntSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _ExtSampleClockFreq As Integer
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public Property ExtSampleClockFreq() As Integer
-            Get
-                Return _ExtSampleClockFreq
-            End Get
-            Protected Set(value As Integer)
-                _ExtSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _IntClocksPerExtClock As Double
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public Property IntClocksPerExtClock As Double
-            Get
-                Return _IntClocksPerExtClock
-            End Get
-            Protected Set(value As Double)
-                _IntClocksPerExtClock = value
-            End Set
-        End Property
-
-        Protected _ChannelCount As Integer
-        Public MustOverride ReadOnly Property ChannelCount As Integer
-
-        Protected _TotalOpSlots As Integer
-        ''' <summary>
-        ''' The number of operator time slots.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> value that gives the number of slots.</returns>
-        Public ReadOnly Property TotalOpSlots As Integer
-            Get
-                Return ChannelCount * Op_Count
+                Return 2
             End Get
         End Property
 
-        Protected _MasterClockDivider As Integer
-        ''' <summary>
-        ''' Number by which to divide the master clock.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> divisor. 72 for YM2413.</returns>
-        Public ReadOnly Property MasterClockDivider As Integer
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
-                Return TotalOpSlots * Cycles_Per_Slot
+                Return 9
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+            Get
+                Return 4
             End Get
         End Property
 
@@ -347,7 +283,7 @@ Public Class OPLL
         ''' <summary>
         ''' Parameters for each channel. 
         ''' </summary>
-        ''' <returns></returns>
+        ''' <returns>An array of <c>OPLLChannel</c> objects.</returns>
         Public Property Channel As OPLLChannel()
             Get
                 Return _Channel
@@ -364,22 +300,36 @@ Public Class OPLL
 #Region "Methods"
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
-            'Set clock frequencies
-            Me.MasterClockFreq = masterClockFreq
-            Me.ExtSampleClockFreq = extSampleClockFreq
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+
             InitializeFrequencies()
+
+            If resample Then
+                InitializeResampler()
+            End If
+
+            If filter Then
+                InitializeFilter()
+            End If
+
             Registers = New OPLLRegisters(Me)
 
-            ReDim _Channel(ChannelCount - 1)
-            For i As Integer = 0 To ChannelCount - 1
-                _Channel(i) = New OPLLChannel(i, Me)
+            'Instantiate channels
+            ReDim Channel(FMChannelCount - 1)
+            For i As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(i) = New OPLLChannel(i, Me)
             Next
 
+            'Instantiate user instrument (YM2413 ONLY?)
             UserInst = New OPLLInstrument(Me)
         End Sub
-        Protected Overridable Sub InitializeFrequencies()
-            IntSampleClockFreq = MasterClockFreq / MasterClockDivider
-            IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+
+        Overrides Sub Advance()
+
+        End Sub
+
+        Overrides Sub Reset()
+
         End Sub
 
         Public Function Read(addr As Byte) As Byte
@@ -462,7 +412,7 @@ Public Class OPLL
                     Return False
                 End If
 
-                Static WasPrevFNumWriteHi(ChannelCount - 1) As Boolean
+                Static WasPrevFNumWriteHi(FMChannelCount - 1) As Boolean
 
                 Dim ch As OPLLChannel =
                     Channel(chIdx)
@@ -547,12 +497,6 @@ Public Class YM2413
     Public Class Chip
         Inherits OPLL.Chip
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2413
-
-        Public Overrides ReadOnly Property ChannelCount As Integer
-            Get
-                Return 9
-            End Get
-        End Property
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)

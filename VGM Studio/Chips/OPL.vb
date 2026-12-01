@@ -12,10 +12,10 @@ Public Class OPL
 #Region "Constants"
 
     ' Operator count per voice
-    Public Const Op_Count = 2
+    Public Const Op_Count As UInteger = 2
 
     ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As Integer = 4
+    Public Const Cycles_Per_Slot As UInteger = 4
 
 #End Region
 

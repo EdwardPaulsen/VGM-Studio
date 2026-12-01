@@ -18,6 +18,16 @@ Public MustInherit Class Exporter
     Public ReadOnly Property SampleRateScale As Single
     Public Property Options As ExportOptions
 
+    Protected _ActiveSoundChips As List(Of SoundChip)
+    Public Property ActiveSoundChips As List(Of SoundChip)
+        Get
+            Return _ActiveSoundChips
+        End Get
+        Protected Set(value As List(Of SoundChip))
+            _ActiveSoundChips = value
+        End Set
+    End Property
+
     Protected WithEvents SN76489Chip As SN76489.Chip
     Protected WithEvents SN76489Chip2 As SN76489.Chip
 
@@ -67,6 +77,8 @@ Public MustInherit Class Exporter
 
         _Options = options
 
+        ActiveSoundChips = New List(Of SoundChip)
+
         InitializeChips()
 
     End Sub
@@ -75,54 +87,82 @@ Public MustInherit Class Exporter
 
         Dim extSampleClockFreq As Integer = VGM_Sample_Rate * SampleRateScale
 
-        If VGMFile.SN76489Clock <> 0 Then
-            SN76489Chip = New SN76489.Chip(VGMFile.SN76489Clock, extSampleClockFreq, tap:=VGMFile.SN76489Feedback, width:=VGMFile.SN76489ShiftRegisterWidth, flags:=VGMFile.SN76489Flags)
-        End If
+        With VGMFile
 
-        If VGMFile.YM2413Clock <> 0 Then
-            YM2413Chip = New YM2413.Chip(VGMFile.YM2413Clock, extSampleClockFreq)
-        End If
-
-        If VGMFile.YM3526Clock <> 0 Then
-            YM3526Chip = New YM3526.Chip(VGMFile.YM3526Clock, extSampleClockFreq)
-        End If
-
-        If VGMFile.YM3812Clock <> 0 Then
-            YM3812Chip = New YM3812.Chip(VGMFile.YM3812Clock, extSampleClockFreq)
-        End If
-
-        If VGMFile.YM2612Clock <> 0 Then
-            YM2612Chip = New YM2612.Chip(VGMFile.YM2612Clock, extSampleClockFreq, Options.HighQualityYM2612)
-        End If
-
-        If VGMFile.YM2151Clock <> 0 Then
-            YM2151Chip = New YM2151.Chip(VGMFile.YM2151Clock, extSampleClockFreq)
-        End If
-
-        If VGMFile.SegaPCMClock <> 0 Then
-            SegaPCMChip = New SegaPCM.Chip(VGMFile.SegaPCMClock, extSampleClockFreq, VGMFile.SegaPCMInterface)
-        End If
-
-        If VGMFile.YM2203Clock <> 0 Then
-            YM2203Chip = New YM2203.Chip(VGMFile.YM2203Clock, extSampleClockFreq)
-            YM2149Chip = New YM2149.Chip(VGMFile.YM2203Clock / 2, extSampleClockFreq)
-            If VGMFile.IsDualYM2203 Then
-                YM2203Chip2 = New YM2203.Chip(VGMFile.YM2203Clock, extSampleClockFreq)
-                YM2149Chip2 = New YM2149.Chip(VGMFile.YM2203Clock / 2, extSampleClockFreq)
+            If .SN76489Clock <> 0 Then
+                SN76489Chip = New SN76489.Chip(.SN76489Clock, extSampleClockFreq, tap:= .SN76489Feedback, width:= .SN76489ShiftRegisterWidth, flags:= .SN76489Flags)
+                ActiveSoundChips.Add(SN76489Chip)
+                If .IsDualSN76489 Then
+                    SN76489Chip2 = New SN76489.Chip(.SN76489Clock, extSampleClockFreq, tap:= .SN76489Feedback, width:= .SN76489ShiftRegisterWidth, flags:= .SN76489Flags)
+                    ActiveSoundChips.Add(SN76489Chip2)
+                End If
             End If
-        End If
 
-        If VGMFile.RF5C68Clock <> 0 Then
-            RF5C68Chip = New RF5C68.Chip(VGMFile.RF5C68Clock, extSampleClockFreq)
-        End If
+            If .YM2413Clock <> 0 Then
+                YM2413Chip = New YM2413.Chip(.YM2413Clock, extSampleClockFreq)
+                ActiveSoundChips.Add(YM2413Chip)
+                If .IsDualYM2413 Then
+                    YM2413Chip2 = New YM2413.Chip(.YM2413Clock, extSampleClockFreq)
+                    ActiveSoundChips.Add(YM2413Chip2)
+                End If
+            End If
 
-        If VGMFile.RF5C164Clock <> 0 Then
-            RF5C164Chip = New RF5C164.Chip(VGMFile.RF5C164Clock, extSampleClockFreq)
-        End If
+            If .YM3526Clock <> 0 Then
+                YM3526Chip = New YM3526.Chip(.YM3526Clock, extSampleClockFreq)
+            End If
 
-        If VGMFile.C140Clock <> 0 Then
-            C140Chip = New C140.Chip(VGMFile.C140Clock, 0)
-        End If
+            If .YM3812Clock <> 0 Then
+                YM3812Chip = New YM3812.Chip(.YM3812Clock, extSampleClockFreq)
+            End If
+
+            If .YM2612Clock <> 0 Then
+                YM2612Chip = New YM2612.Chip(.YM2612Clock, extSampleClockFreq, Options.HighQualityYM2612)
+                ActiveSoundChips.Add(YM2612Chip)
+                If .IsDualYM2612 Then
+                    YM2612Chip2 = New YM2612.Chip(.YM2612Clock, extSampleClockFreq, Options.HighQualityYM2612)
+                    ActiveSoundChips.Add(YM2612Chip2)
+                End If
+            End If
+
+            If .YM2151Clock <> 0 Then
+                YM2151Chip = New YM2151.Chip(.YM2151Clock, extSampleClockFreq)
+                ActiveSoundChips.Add(YM2151Chip)
+                If .IsDualYM2151 Then
+                    YM2151Chip2 = New YM2151.Chip(.YM2151Clock, extSampleClockFreq)
+                    ActiveSoundChips.Add(YM2151Chip2)
+                End If
+            End If
+
+            If .SegaPCMClock <> 0 Then
+                SegaPCMChip = New SegaPCM.Chip(.SegaPCMClock, extSampleClockFreq, .SegaPCMInterface)
+            End If
+
+            If .YM2203Clock <> 0 Then
+                YM2203Chip = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
+                ActiveSoundChips.Add(YM2203Chip)
+                YM2149Chip = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
+                'ActiveSoundChips.Add(YM2149Chip)
+                If VGMFile.IsDualYM2203 Then
+                    YM2203Chip2 = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
+                    ActiveSoundChips.Add(YM2203Chip2)
+                    YM2149Chip2 = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
+                    'ActiveSoundChips.Add(YM2149Chip2)
+                End If
+            End If
+
+            If .RF5C68Clock <> 0 Then
+                RF5C68Chip = New RF5C68.Chip(.RF5C68Clock, extSampleClockFreq)
+            End If
+
+            If .RF5C164Clock <> 0 Then
+                RF5C164Chip = New RF5C164.Chip(.RF5C164Clock, extSampleClockFreq)
+            End If
+
+            If .C140Clock <> 0 Then
+                C140Chip = New C140.Chip(.C140Clock, 0)
+            End If
+
+        End With
 
     End Sub
 
@@ -774,7 +814,7 @@ Public MustInherit Class Exporter
         End With
     End Sub
     Private Sub YM2203Chip_FMClockDividerChanged(ByRef chip As OPN.Chip) Handles YM2203Chip.FMClockDividerChanged
-        Details = $"FM Clock Divider = {chip.FMClockDivider}"
+        Details = $"FM Clock Divider = {chip.FMPrescalerDivider}"
     End Sub
 
     Protected Overridable Sub OPN_DTMULTIChanged(ByRef op As OPN.OPNOp) Handles YM2612Chip.DTMULTIChanged, YM2203Chip.DTMULTIChanged

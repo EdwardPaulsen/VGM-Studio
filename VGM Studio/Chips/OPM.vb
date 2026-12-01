@@ -12,19 +12,22 @@ Public Class OPM
 #Region "Constants"
 
     ' Operator count per voice
-    Public Const Op_Count = 4
+    Public Const Op_Count As UInteger = 4
 
     'Channel count
-    Public Const Ch_Count As Integer = 8
+    Public Const Ch_Count As UInteger = 8
 
     ' Total slots cycles per slot
-    Public Const Total_Op_Slots As Integer = Ch_Count * Op_Count
+    Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
 
     ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As Integer = 2
+    Public Const Cycles_Per_Slot As UInteger = 2
+
+    ' FM prescaler divider
+    Public Const FM_Prescaler_Divider As UInteger = 1
 
     ' Sample clock frequencies 
-    Public Const Sample_Clock_Divider As Long = Total_Op_Slots * Cycles_Per_Slot
+    Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
 
 #End Region
 
@@ -554,20 +557,6 @@ Public Class OPM
     Public Class Voice
         Inherits FM.Voice
 
-        Public ReadOnly Index As Long
-
-        Private _VoiceName As String
-        Public Property VoiceName As String
-            Get
-                Return _VoiceName
-            End Get
-            Set(value As String)
-                _VoiceName = value.PadRight(10).Substring(0, 10)
-            End Set
-        End Property
-
-        Public MasterClockFreq As UInteger
-
         Public LFOFreq As UInteger
         Public Waveform As WaveformType
         Public PMD As UInteger
@@ -747,69 +736,28 @@ Public Class OPM
 #End Region
 
     Public MustInherit Class Chip
+        Inherits FMChip
 
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Protected _MasterClockFreq As Long
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public Property MasterClockFreq() As Long
+        Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return _MasterClockFreq
+                Return 4
             End Get
-            Protected Set(value As Long)
-                _MasterClockFreq = value
-            End Set
         End Property
 
-        Protected _IntSampleClockFreq As Single
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public Property IntSampleClockFreq() As Single
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
-                Return _IntSampleClockFreq
+                Return 8
             End Get
-            Protected Set(value As Single)
-                _IntSampleClockFreq = value
-            End Set
         End Property
 
-        Protected _ExtSampleClockFreq As Integer
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public Property ExtSampleClockFreq() As Integer
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
             Get
-                Return _ExtSampleClockFreq
+                Return 1
             End Get
-            Protected Set(value As Integer)
-                _ExtSampleClockFreq = value
-            End Set
         End Property
-
-        Protected _IntClocksPerExtClock As Double
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public Property IntClocksPerExtClock As Double
-            Get
-                Return _IntClocksPerExtClock
-            End Get
-            Protected Set(value As Double)
-                _IntClocksPerExtClock = value
-            End Set
-        End Property
-
-#End Region
-
-#Region "Methods"
 
         Protected _Registers As OPMRegisters
         ''' <summary>
@@ -827,7 +775,7 @@ Public Class OPM
 
         Protected _Channel As OPMChannel()
         ''' <summary>
-        ''' Parameters for each channel. 
+        ''' Parameters for each OPM channel. 
         ''' </summary>
         ''' <returns>A <c>OPMChannel</c> object containing channel parameters./returns>
         Public Property Channel As OPMChannel()
@@ -839,36 +787,46 @@ Public Class OPM
             End Set
         End Property
 
-        Public ReadOnly Property HighQuality As Boolean
+#End Region
+
+#Region "Methods"
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
-            'Set clock frequencies
-            Me.MasterClockFreq = masterClockFreq
-            Me.IntSampleClockFreq = masterClockFreq / Sample_Clock_Divider
-            Me.ExtSampleClockFreq = extSampleClockFreq
-            IntClocksPerExtClock = IntSampleClockFreq / extSampleClockFreq
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
+            InitializeFrequencies()
+
+            If resample Then
+                InitializeResampler()
+            End If
+
+            If filter Then
+                InitializeFilter()
+            End If
+
+            'Instantiate registers
             Registers = New OPMRegisters(Me)
 
             'Instantiate channels
-            ReDim _Channel(Ch_Count - 1)
-            For i As Integer = 0 To Ch_Count - 1
-                _Channel(i) = New OPMChannel(i, Me)
+            ReDim Channel(FMChannelCount - 1)
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(chIdx) = New OPMChannel(chIdx, Me)
             Next
 
-            Me.HighQuality = highQuality
         End Sub
 
-        Sub Advance()
+        'Protected Overrides Sub InitializeFrequencies()
+        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'Sample_Clock_Divider
+        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+        'End Sub
+
+        Overrides Sub Advance()
 
         End Sub
 
-        Sub Reset()
+        Overrides Sub Reset()
 
         End Sub
-
-        Const Addr_Min As Byte = &H1
-        Const Addr_Max As Byte = &HFF
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0

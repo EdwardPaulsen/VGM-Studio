@@ -8,11 +8,14 @@
 Public Class PSG
 
 #Region "Constants"
-    Public Const fNumBitCount As Integer = 10
-    Public Const fNumMax As Integer = (1 << fNumBitCount) - 1
+    '' Internal (sample) clock frequencies (fsam)
+    'Public Const Sample_Clock_Divider As ULong = 16
 
-    Public Const attenBitCount As Integer = 4
-    Public Const attenMax As Integer = (1 << attenBitCount) - 1
+    Public Const fNumBitCount As UInteger = 10
+    Public Const fNumMax As UInteger = (1 << fNumBitCount) - 1
+
+    Public Const attenBitCount As UInteger = 4
+    Public Const attenMax As UInteger = (1 << attenBitCount) - 1
 #End Region
 
 #Region "Tables"
@@ -23,14 +26,20 @@ Public Class PSG
 #End Region
 
 #Region "Shared Methods"
-    Shared Function GetFNote(fnum As Integer, sampleClockFreq As Single) As Single
+    Shared Function GetFNote(fnum As UInteger, sampleClockFreq As Double) As Double
         If fnum = 0 Then
             Return 0
         Else
             Return sampleClockFreq / fnum
         End If
     End Function
-
+    Shared Function Parity(value As UShort) As UShort
+        value = value Xor (value >> 8)
+        value = value Xor (value >> 4)
+        value = value Xor (value >> 2)
+        value = value Xor (value >> 1)
+        Return value And 1
+    End Function
 
 #End Region
 
@@ -85,6 +94,8 @@ Public Class PSG
 
 #End Region
 
+#Region "Classes and Structures"
+
     Public Class PSGRegisters
 
         Public NoiseFB As NoiseFB
@@ -126,53 +137,27 @@ Public Class PSG
         End Sub
     End Class
 
-    Public MustInherit Class Chip
-
-#Region "Constants"
-
-        ' System master clock frequencies
-        Public Const System_Master_Clock_NTSC_60Hz As Long = 53693100
-        Public Const System_Master_Clock_PAL_50Hz As Long = 44744250
-
-        ' External (master) clock frequencies (fM)
-        Public Const Ext_Clock_Divider As Integer = 15
-        Public Const Ext_Clock_NTSC_60Hz As Long = System_Master_Clock_NTSC_60Hz \ Ext_Clock_Divider
-        Public Const Ext_Clock_PAL_50Hz As Long = System_Master_Clock_PAL_50Hz \ Ext_Clock_Divider
-
-        ' Internal (sample) clock frequencies (fsam)
-        Public Const Sample_Clock_Divider As Long = 16
-        Public Const Int_Clock_NTSC_60Hz As Long = Ext_Clock_NTSC_60Hz \ Sample_Clock_Divider
-        Public Const Int_Clock_PAL_50Hz As Long = Ext_Clock_PAL_50Hz \ Sample_Clock_Divider
 
 #End Region
 
-#Region "Properties"
+    Public MustInherit Class Chip : Inherits PSGChip
 
-        ''' <summary>
-        ''' Master clock freqency (N)
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public ReadOnly Property MasterClockFreq() As Integer
+        Public Overrides ReadOnly Property SampleClockDivider As UInteger
+            Get
+                Return 16
+            End Get
+        End Property
 
-        ''' <summary>
-        ''' Sample clock frequency (FSam)
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public ReadOnly Property IntSampleClockFreq() As Integer
-
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public ReadOnly Property ExtSampleClockFreq() As Integer
-
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public ReadOnly Property IntClocksPerExtClock As Single
-
-#End Region
+        Public Overrides ReadOnly Property ToneChannelCount As UInteger
+            Get
+                Return 3
+            End Get
+        End Property
+        Public Overrides ReadOnly Property NoiseChannelCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
 
         Protected _Registers As PSGRegisters
         Public Property Registers As PSGRegisters
@@ -194,61 +179,111 @@ Public Class PSG
             End Set
         End Property
 
-        Protected _Output(1) As Single
-        Public Property Output As Single()
+        Protected _Output(1) As Double
+        Public Property Output As Double()
             Get
                 Return _Output
             End Get
-            Protected Set(value As Single())
+            Protected Set(value As Double())
                 _Output = value
             End Set
         End Property
 
-        Public ReadOnly Property Resample As Boolean
-        Public ReadOnly Property IntClocksPerExtClockIntegral As Integer
-        Public ReadOnly Property IntClocksPerExtClockFractional As Single
-        Public ReadOnly Property ResampleRatio As Single
-        Public ReadOnly Property PrevSample As Single()
-        Public ReadOnly Property Sample As Single()
+#Region "Methods"
 
-        Public ReadOnly Property Filter As Boolean
-        Public ReadOnly Property FilterAlpha As Double
-        Public ReadOnly Property FilterAlpha_i As Double
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional mask As UShort = &H8000, Optional tap As UShort = &H9, Optional width As UInteger = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 3390)
+            MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
 
-#Region "Constructor"
+            InitializeFrequencies()
 
-        Sub New(extClockFreq As Integer, extSampleClockFreq As Integer, Optional mask As UShort = &H8000, Optional tap As UShort = &H9, Optional width As UInteger = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 3390)
-            _MasterClockFreq = extClockFreq
-            _IntSampleClockFreq = extClockFreq \ Sample_Clock_Divider
-            _ExtSampleClockFreq = extSampleClockFreq
-            IntClocksPerExtClock = IntSampleClockFreq / extSampleClockFreq
+            If resample Then
+                InitializeResampler()
+            End If
+
+            If filter Then
+                InitializeFilter()
+            End If
 
             Registers = New PSGRegisters(Me, mask, tap, width)
-            ReDim Channel(3)
-            For chIdx As Integer = 0 To 3
+
+            ReDim Channel(ToneChannelCount + NoiseChannelCount - 1)
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx) = New PSGChannel(chIdx, Me)
             Next
 
-            'For resampling
-            _Resample = resample
-            IntClocksPerExtClockIntegral = Math.Floor(IntClocksPerExtClock)
-            IntClocksPerExtClockFractional = IntClocksPerExtClock - IntClocksPerExtClockIntegral
-            ResampleRatio = extSampleClockFreq / IntSampleClockFreq
+        End Sub
 
-            ReDim PrevSample(1)
-            ReDim Sample(1)
+        'Protected Overrides Sub InitializeFrequencies()
+        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'Sample_Clock_Divider
+        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+        'End Sub
 
-            'For filtering
-            _Filter = filter
-            If filter Then
-                FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(IntSampleClockFreq, cutoff)
-            End If
+        ''' <summary>
+        ''' Advances the chip by 16 clock cycles and updates output.
+        ''' </summary>
+        Overrides Sub Advance()
+
+            For i As Integer = 0 To 1
+                Output(i) = 0
+            Next
+
+            For chIdx As Integer = 0 To 3
+                Dim ch As PSGChannel =
+                    Channel(chIdx)
+                With ch
+                    If .FNum <= 1 Then
+                        .Output = 1
+                    Else
+                        .Counter -= 1
+                        If .Counter <= 0 Then
+                            .Polarity = - .Polarity
+                            If chIdx = ChValue.Noise Then
+                                'Shift noise output once every full period
+                                If .Polarity = 1 Then
+                                    With Registers
+                                        Dim FB As UShort
+                                        Select Case .NoiseFB
+                                            Case NoiseFB.Periodic
+                                                FB = .Shift And 1
+                                            Case NoiseFB.White
+                                                FB = Parity(.Shift And .TapBits)
+                                        End Select
+                                        ch.Output = .Shift And 1
+                                        .Shift >>= 1
+                                        .Shift = .Shift Or (FB << (.ShiftWidth - 1))
+                                    End With
+                                End If
+                            Else
+                                .Output = .Polarity
+                            End If
+
+                            'Reset counter
+                            If chIdx = ChValue.Noise AndAlso Registers.NoiseRate = NoiseRate.Tone3 Then
+                                .Counter += Channel(ChValue.Tone3).FNum
+                            Else
+                                .Counter += .FNum
+                            End If
+
+                        End If
+                    End If
+                End With
+
+                'Accumulate output
+                For spkIdx As Integer = 0 To 1
+                    With ch
+                        If LROutput(chIdx, spkIdx) Then
+                            Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
+                        End If
+                    End With
+                Next
+
+            Next
 
         End Sub
 
-#End Region
+        Overrides Sub Reset()
 
-#Region "Data I/O"
+        End Sub
 
         Sub Write(value As Byte)
             'STEP 1: Process data write
@@ -325,84 +360,6 @@ Public Class PSG
             For i As Integer = 0 To 7
                 LROutput(i Mod 4, If(i < 3, 1, 0)) = ((data >> i) And 1) = 1
             Next
-        End Sub
-
-#End Region
-
-#Region "Methods"
-        ''' <summary>
-        ''' Advances the chip by 16 clock cycles and updates output.
-        ''' </summary>
-        Sub Advance()
-
-            For i As Integer = 0 To 1
-                Output(i) = 0
-            Next
-
-            For chIdx As Integer = 0 To 3
-                Dim ch As PSGChannel =
-                    Channel(chIdx)
-                With ch
-                    If .FNum <= 1 Then
-                        .Output = 1
-                    Else
-                        .Counter -= 1
-                        If .Counter <= 0 Then
-                            .Polarity = - .Polarity
-                            If chIdx = ChValue.Noise Then
-                                'Shift noise output once every full period
-                                If .Polarity = 1 Then
-                                    With Registers
-                                        Dim FB As UShort
-                                        Select Case .NoiseFB
-                                            Case NoiseFB.Periodic
-                                                FB = .Shift And 1
-                                            Case NoiseFB.White
-                                                FB = Parity(.Shift And .TapBits)
-                                        End Select
-                                        ch.Output = .Shift And 1
-                                        .Shift >>= 1
-                                        .Shift = .Shift Or (FB << (.ShiftWidth - 1))
-                                    End With
-                                End If
-                            Else
-                                .Output = .Polarity
-                            End If
-
-                            'Reset counter
-                            If chIdx = ChValue.Noise AndAlso Registers.NoiseRate = NoiseRate.Tone3 Then
-                                .Counter += Channel(ChValue.Tone3).FNum
-                            Else
-                                .Counter += .FNum
-                            End If
-
-                        End If
-                    End If
-                End With
-
-                'Accumulate output
-                For spkIdx As Integer = 0 To 1
-                    With ch
-                        If LROutput(chIdx, spkIdx) Then
-                            Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
-                        End If
-                    End With
-                Next
-
-            Next
-
-        End Sub
-
-        Private Shared Function Parity(value As UShort) As UShort
-            value = value Xor (value >> 8)
-            value = value Xor (value >> 4)
-            value = value Xor (value >> 2)
-            value = value Xor (value >> 1)
-            Return value And 1
-        End Function
-
-        Sub Reset()
-
         End Sub
 
 #End Region

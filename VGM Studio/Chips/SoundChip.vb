@@ -1,0 +1,263 @@
+﻿''' <summary>
+''' This class contains properties and methods shared by all chips
+''' </summary>
+Public MustInherit Class SoundChip
+
+#Region "Interfaces"
+    Interface IPSGChip
+        ReadOnly Property ToneChannelCount As UInteger
+        ReadOnly Property NoiseChannelCount As UInteger
+    End Interface
+
+    Interface ISSGChip
+        ReadOnly Property ToneChannelCount As UInteger
+        ReadOnly Property NoiseChannelCount As UInteger
+    End Interface
+
+    Interface IFMChip
+        ReadOnly Property FMChannelCount As UInteger
+    End Interface
+
+    Interface IPCMChip
+        ReadOnly Property PCMChannelCount As UInteger
+    End Interface
+
+#End Region
+
+#Region "Properties"
+
+    Protected _MasterClockFreq As UInteger
+    ''' <summary>
+    ''' Master clock frequency in Hz.
+    ''' </summary>
+    ''' <returns>The master clock frequency of the chip in Hz.</returns>
+    Public Property MasterClockFreq() As UInteger
+        Get
+            Return _MasterClockFreq
+        End Get
+        Protected Set(value As UInteger)
+            _MasterClockFreq = value
+        End Set
+    End Property
+
+    Public MustOverride ReadOnly Property SampleClockDivider As UInteger
+
+    Protected _IntSampleClockFreq As Double
+    ''' <summary>
+    ''' Internal sample clock rate in Hz.
+    ''' </summary>
+    ''' <returns>The internal sampling rate of the chip in Hz.</returns>
+    Public Property IntSampleClockFreq() As Double
+        Get
+            Return _IntSampleClockFreq
+        End Get
+        Protected Set(value As Double)
+            _IntSampleClockFreq = value
+        End Set
+    End Property
+
+    Protected _ExtSampleClockFreq As UInteger
+    ''' <summary>
+    ''' External sample clock frequency
+    ''' </summary>
+    ''' <returns>The external sampling rate of the chip in Hz.</returns>
+    Public Property ExtSampleClockFreq() As UInteger
+        Get
+            Return _ExtSampleClockFreq
+        End Get
+        Protected Set(value As UInteger)
+            _ExtSampleClockFreq = value
+        End Set
+    End Property
+
+    Protected _IntClocksPerExtClock As Double
+    ''' <summary>
+    ''' Number of internal clocks per external sample
+    ''' </summary>
+    ''' <returns>The number of internal clocks per external sample in Hz.</returns>
+    Public Property IntClocksPerExtClock As Double
+        Get
+            Return _IntClocksPerExtClock
+        End Get
+        Protected Set(value As Double)
+            _IntClocksPerExtClock = value
+        End Set
+    End Property
+
+    Protected _HighQuality As Boolean
+    ''' <summary>
+    ''' Generate highest quality output, ignoring limitations of original chip. 
+    ''' </summary>
+    ''' <returns><c>True</c> means high quality, <c>False</c> means faithful to original chip.</returns>
+    Public Property HighQuality As Boolean
+        Get
+            Return _HighQuality
+        End Get
+        Protected Set(value As Boolean)
+            _HighQuality = value
+        End Set
+    End Property
+
+    Protected _Resample As Boolean
+    ''' <summary>
+    ''' Generate resampled output. 
+    ''' </summary>
+    ''' <returns><c>True</c> means output will be resampled, <c>False</c> means output will be raw.</returns>
+    Public Property Resample As Boolean
+        Get
+            Return _Resample
+        End Get
+        Protected Set(value As Boolean)
+            _Resample = value
+        End Set
+    End Property
+
+    Protected _Filter As Boolean
+    ''' <summary>
+    ''' Use a low-pass filter on output. 
+    ''' </summary>
+    ''' <returns><c>True</c> means use a low-pass filter, <c>False</c> means don't use a filter.</returns>
+    Public Property Filter As Boolean
+        Get
+            Return _Filter
+        End Get
+        Protected Set(value As Boolean)
+            _Filter = value
+        End Set
+    End Property
+
+    Protected _Cutoff As Double
+    ''' <summary>
+    ''' Frequency cutoff for low-pass filter in Hz. 
+    ''' </summary>
+    ''' <returns>A <c>Double</c> indicating the filter frequency in Hz.</returns>
+    Public Property Cutoff As Double
+        Get
+            Return _Cutoff
+        End Get
+        Protected Set(value As Double)
+            _Cutoff = value
+        End Set
+    End Property
+
+    Protected WholeIntClocksPerExtClock As ULong
+    Protected FractIntClocksPerExtClock As Double
+    Protected ResampleRatio As Double
+    Protected PrevSample As Double()
+    Protected Sample As Double()
+
+    Protected FilterAlpha As Double
+    Protected FilterAlpha_i As Double
+
+#End Region
+
+#Region "Methods"
+
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+        With Me
+            .MasterClockFreq = masterClockFreq
+            .ExtSampleClockFreq = extSampleClockFreq
+            .HighQuality = highQuality
+            .Resample = resample
+            .Filter = filter
+            .Cutoff = cutoff
+        End With
+    End Sub
+
+    Protected Sub InitializeFrequencies()
+        IntSampleClockFreq = MasterClockFreq / SampleClockDivider
+        IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+    End Sub
+
+    Protected Sub InitializeResampler()
+        WholeIntClocksPerExtClock = Math.Floor(IntClocksPerExtClock)
+        FractIntClocksPerExtClock = IntClocksPerExtClock - WholeIntClocksPerExtClock
+
+        ResampleRatio = ExtSampleClockFreq / IntSampleClockFreq
+
+        ReDim PrevSample(1)
+        ReDim Sample(1)
+    End Sub
+
+    Protected Sub InitializeFilter()
+        FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(IntSampleClockFreq, Cutoff)
+    End Sub
+
+#End Region
+
+End Class
+
+Public MustInherit Class PSGChip : Inherits SoundChip : Implements IPSGChip
+    Public MustOverride ReadOnly Property ToneChannelCount As UInteger Implements IPSGChip.ToneChannelCount
+    Public MustOverride ReadOnly Property NoiseChannelCount As UInteger Implements IPSGChip.NoiseChannelCount
+
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+        MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+    End Sub
+
+    MustOverride Sub Advance()
+    MustOverride Sub Reset()
+End Class
+
+Public MustInherit Class SSGChip : Inherits SoundChip : Implements ISSGChip
+    Public MustOverride ReadOnly Property ToneChannelCount As UInteger Implements ISSGChip.ToneChannelCount
+    Public MustOverride ReadOnly Property NoiseChannelCount As UInteger Implements ISSGChip.NoiseChannelCount
+
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+        MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+    End Sub
+
+    MustOverride Sub Advance()
+    MustOverride Sub Reset()
+End Class
+
+Public MustInherit Class FMChip : Inherits SoundChip : Implements IFMChip
+    Enum OpCountValue As UInteger
+        Two = 2
+        Four = 4
+        Two_Or_Four = 6
+    End Enum
+    Public MustOverride ReadOnly Property OpCount As OpCountValue
+
+    Public MustOverride ReadOnly Property FMChannelCount As UInteger Implements IFMChip.FMChannelCount
+
+    ''' <summary>
+    ''' The number of operator time slots.
+    ''' </summary>
+    ''' <returns>The number of slots.</returns>
+    Public ReadOnly Property OpSlots As UInteger
+        Get
+            Return OpCount * FMChannelCount
+        End Get
+    End Property
+
+    Public MustOverride ReadOnly Property CyclesPerSlot As UInteger
+
+    Public Overrides ReadOnly Property SampleClockDivider As UInteger
+        Get
+            Return OpSlots * CyclesPerSlot
+        End Get
+    End Property
+
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+        MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+    End Sub
+
+    MustOverride Sub Advance()
+    MustOverride Sub Reset()
+
+End Class
+
+Public MustInherit Class PCMChip : Inherits SoundChip : Implements IPCMChip
+    Public MustOverride ReadOnly Property PCMChannelCount As UInteger Implements IPCMChip.PCMChannelCount
+
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+        MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+    End Sub
+
+    MustOverride Sub Advance()
+    MustOverride Sub Reset()
+
+End Class
+
+

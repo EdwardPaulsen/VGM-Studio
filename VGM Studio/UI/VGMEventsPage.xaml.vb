@@ -608,11 +608,11 @@ Public Class EventsPageViewModel
                 sender
             If item.IsChecked Then
                 If SelectedCommandTypes.Contains(item.CommandType) = False Then
-                    SelectedCommandTypes.Add(item.CommandType) '= SelectedCommandTypes.Concat({item.CommandType}).ToArray
+                    SelectedCommandTypes.Add(item.CommandType)
                 End If
             Else
                 If SelectedCommandTypes.Contains(item.CommandType) Then
-                    SelectedCommandTypes.Remove(item.CommandType) ' = SelectedCommandTypes.Where(Function(x) x <> item.CommandType).ToArray
+                    SelectedCommandTypes.Remove(item.CommandType)
                 End If
             End If
         End If

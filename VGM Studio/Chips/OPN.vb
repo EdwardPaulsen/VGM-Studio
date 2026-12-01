@@ -11,10 +11,22 @@ Public Class OPN
 #Region "Constants"
 
     ' Operator count per voice
-    Public Const Op_Count = 4
+    Public Const Op_Count As UInteger = 4
+
+    'Channel count
+    Public Const Ch_Count As UInteger = 6 'This is 3 for YM2203
+
+    ' Total slots cycles per slot
+    Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
 
     ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As Integer = 1
+    Public Const Cycles_Per_Slot As UInteger = 1
+
+    ' FM prescaler divider
+    Public Const FM_Prescaler_Divider As UInteger = 6 'Selectable on YM2203, YM2608 and YM2610/B
+
+    ' Sample clock frequencies 
+    Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
 
     ' Decibels per TL step
     Public Const dB_Per_TL_Step As Single = 0.75
@@ -578,20 +590,6 @@ Public Class OPN
     Public Class Voice
         Inherits FM.Voice
 
-        'Public ReadOnly Index As Long
-
-        'Protected _VoiceName As String
-        'Public Property VoiceName As String
-        '    Get
-        '        Return _VoiceName
-        '    End Get
-        '    Set(value As String)
-        '        _VoiceName = value.PadRight(10).Substring(0, 10)
-        '    End Set
-        'End Property
-
-        'Public MasterClockFreq As UInteger
-
         Public LFOFreq As UInteger
 
         Public FB As UInteger
@@ -795,80 +793,36 @@ Public Class OPN
     End Class
 
 #End Region
-    Public MustInherit Class Chip
+    Public MustInherit Class Chip : Inherits FMChip
 
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Protected _MasterClockFreq As Long
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public Property MasterClockFreq() As Long
+        Public Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return _MasterClockFreq
+                Return 4
             End Get
-            Protected Set(value As Long)
-                _MasterClockFreq = value
-            End Set
         End Property
 
-        Protected _FMClockFreq As Single
-        ''' <summary>
-        ''' FM generator clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The FM generator clock frequency in Hz.</returns>
-        Public Property FMClockFreq() As Single
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
             Get
-                Return _FMClockFreq
+                Return 1
             End Get
-            Protected Set(value As Single)
-                _FMClockFreq = value
-            End Set
         End Property
 
-        Protected _IntSampleClockFreq As Single
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public Property IntSampleClockFreq() As Single
-            Get
-                Return _IntSampleClockFreq
-            End Get
-            Protected Set(value As Single)
-                _IntSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _ExtSampleClockFreq As Integer
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public Property ExtSampleClockFreq() As Integer
-            Get
-                Return _ExtSampleClockFreq
-            End Get
-            Protected Set(value As Integer)
-                _ExtSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _IntClocksPerExtClock As Double
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public Property IntClocksPerExtClock As Double
-            Get
-                Return _IntClocksPerExtClock
-            End Get
-            Protected Set(value As Double)
-                _IntClocksPerExtClock = value
-            End Set
-        End Property
+        'Protected _FMClockFreq As Single
+        '''' <summary>
+        '''' FM generator clock frequency in Hz.
+        '''' </summary>
+        '''' <returns>The FM generator clock frequency in Hz.</returns>
+        'Public Property FMClockFreq() As Single
+        '    Get
+        '        Return _FMClockFreq
+        '    End Get
+        '    Protected Set(value As Single)
+        '        _FMClockFreq = value
+        '    End Set
+        'End Property
 
         Protected _FMPrescalerDivider As Integer = 6
         ''' <summary>
@@ -883,28 +837,20 @@ Public Class OPN
             End Set
         End Property
 
-        Protected _ChannelCount As Integer
-        Public MustOverride ReadOnly Property ChannelCount As Integer
+        'Protected _FMClockDivider As Integer
+        '''' <summary>
+        '''' Number by which to divide the prescaled FM clock.
+        '''' </summary>
+        '''' <returns>An <c>Integer</c> divisor. 12 for YM2203, 24 for YM2612, etc.</returns>
+        'Public ReadOnly Property FMClockDivider As Integer
+        '    Get
+        '        Return OpSlots * CyclesPerSlot
+        '    End Get
+        'End Property
 
-        Protected _TotalOpSlots As Integer
-        ''' <summary>
-        ''' The number of operator time slots.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> value that gives the number of slots.</returns>
-        Public ReadOnly Property TotalOpSlots As Integer
+        Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
-                Return ChannelCount * Op_Count
-            End Get
-        End Property
-
-        Protected _FMClockDivider As Integer
-        ''' <summary>
-        ''' Number by which to divide the prescaled FM clock.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> divisor. 12 for YM2203, 24 for YM2612, etc.</returns>
-        Public ReadOnly Property FMClockDivider As Integer
-            Get
-                Return TotalOpSlots * Cycles_Per_Slot
+                Return MyBase.SampleClockDivider * FMPrescalerDivider
             End Get
         End Property
 
@@ -940,25 +886,34 @@ Public Class OPN
 
 #Region "Methods"
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
-            'Set clock frequencies
-            Me.MasterClockFreq = masterClockFreq
-            Me.ExtSampleClockFreq = extSampleClockFreq
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+
             InitializeFrequencies()
 
+            If resample Then
+                InitializeResampler()
+            End If
+
+            If filter Then
+                InitializeFilter()
+            End If
+
+            'Instantiate registers
             Registers = New OPNRegisters(Me)
 
-            ReDim Channel(ChannelCount - 1)
-            For chIdx As Integer = 0 To Channel.Length - 1
+            'Instantiate channels
+            ReDim Channel(FMChannelCount - 1)
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx) = New OPNChannel(chIdx, Me)
             Next
+
         End Sub
 
-        'Protected MustOverride Sub InitializeFrequencies()
-        Protected Overridable Sub InitializeFrequencies()
-            FMClockFreq = MasterClockFreq / FMPrescalerDivider
-            IntSampleClockFreq = FMClockFreq / FMClockDivider
-            IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        End Sub
+        'Protected Overrides Sub InitializeFrequencies()
+        '    'FMClockFreq = MasterClockFreq / FMPrescalerDivider
+        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'FMClockFreq / FMClockDivider
+        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+        'End Sub
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0
@@ -1022,16 +977,16 @@ Public Class OPN
 
                             RaiseEvent KeyOnChanged(Me)
                         Case RegAddr.ClockDividerOneSixth, RegAddr.ClockDividerOneThird, RegAddr.ClockDividerOneHalf '(YM2203 and YM2608 ONLY)
-                            If ChipType = ChipType.YM2203 Or ChipType = ChipType.YM2608 Then
+                            If ChipType = ChipType.YM2203 OrElse ChipType = ChipType.YM2608 Then
                                 Select Case addr
                                     Case RegAddr.ClockDividerOneSixth
-                                        _FMPrescalerDivider = 6
+                                        FMPrescalerDivider = 6
                                     Case RegAddr.ClockDividerOneThird
-                                        _FMPrescalerDivider = 3
+                                        FMPrescalerDivider = 3
                                     Case RegAddr.ClockDividerOneHalf
-                                        _FMPrescalerDivider = 2
+                                        FMPrescalerDivider = 2
                                 End Select
-                                InitializeFrequencies()
+                                'InitializeFrequencies()
                                 RaiseEvent FMClockDividerChanged(Me)
                             Else
                                 Return False
@@ -1246,8 +1201,7 @@ Public Class YM2203
         ' 2) A YM2149 Sound Source Generator (SSG) / Programmable Sound Generator (PSG) compatible with General Instrument AY-3-8910
 
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2203
-
-        Public Overrides ReadOnly Property ChannelCount As Integer
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
                 Return 3
             End Get
@@ -1255,18 +1209,13 @@ Public Class YM2203
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
-
-            'ReDim Channel(ChannelCount - 1)
-            'For chIdx As Integer = 0 To Channel.Length - 1
-            '    Channel(chIdx) = New OPNChannel(chIdx, Me)
-            'Next
         End Sub
 
-        'Protected Overrides Sub InitializeFrequencies()
-        '    FMClockFreq = MasterClockFreq / FMPrescalerDivider
-        '    IntSampleClockFreq = FMClockFreq / FMClockDivider
-        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        'End Sub
+        Public Overrides Sub Advance()
+        End Sub
+
+        Public Overrides Sub Reset()
+        End Sub
 
     End Class
 
@@ -1335,14 +1284,20 @@ Public Class YM2612
     End Class
 
 #End Region
-    Public Class Chip : Inherits OPN.Chip
+    Public Class Chip : Inherits OPN.Chip : Implements IPCMChip
         ' The Yamaha YM2612 includes:
         ' 1) 24 FM-Operator Type N (OPN) Units (6 channels, 4 operators each).
         ' 2) A DAC that can replace the output of channel 6.
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2612
-        Public Overrides ReadOnly Property ChannelCount As Integer
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
                 Return 6
+            End Get
+        End Property
+
+        Public ReadOnly Property PCMChannelCount As UInteger Implements IPCMChip.PCMChannelCount
+            Get
+                Return 1
             End Get
         End Property
 
@@ -1351,7 +1306,7 @@ Public Class YM2612
         End Sub
 
         ''' <summary>
-        ''' Writes a byte of data to a specified address
+        ''' Writes a byte of data to a specified address on a specified port
         ''' </summary>
         ''' <param name="addr">The address to write to.</param>
         ''' <param name="value">The data byte to write.</param>
@@ -1360,6 +1315,12 @@ Public Class YM2612
         Public Shadows Function Write(addr As RegAddr, value As Byte, port As PortIndex) As Boolean
             Return MyBase.Write(addr, value, If(port = PortIndex.Port0, 0, 3))
         End Function
+
+        Public Overrides Sub Advance()
+        End Sub
+
+        Public Overrides Sub Reset()
+        End Sub
 
     End Class
 
