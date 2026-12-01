@@ -5,20 +5,44 @@ Public MustInherit Class SoundChip
 
 #Region "Interfaces"
     Interface IPSGChip
+        ''' <summary>
+        ''' The maximum number of tone channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of tone channels supported by the chip.</returns>
         ReadOnly Property ToneChannelCount As UInteger
+        ''' <summary>
+        ''' The maximum number of noise channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of noise channels supported by the chip.</returns>
         ReadOnly Property NoiseChannelCount As UInteger
     End Interface
 
     Interface ISSGChip
+        ''' <summary>
+        ''' The maximum number of tone channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of tone channels supported by the chip.</returns>
         ReadOnly Property ToneChannelCount As UInteger
+        ''' <summary>
+        ''' The maximum number of noise channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of noise channels supported by the chip.</returns>
         ReadOnly Property NoiseChannelCount As UInteger
     End Interface
 
     Interface IFMChip
+        ''' <summary>
+        ''' The maximum number of FM channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of FM channels supported by the chip.</returns>
         ReadOnly Property FMChannelCount As UInteger
     End Interface
 
     Interface IPCMChip
+        ''' <summary>
+        ''' The maximum number of PCM channels supported by the chip.
+        ''' </summary>
+        ''' <returns>The maximum number of PCM channels supported by the chip.</returns>
         ReadOnly Property PCMChannelCount As UInteger
     End Interface
 
@@ -183,6 +207,9 @@ Public MustInherit Class SoundChip
         FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(IntSampleClockFreq, Cutoff)
     End Sub
 
+    Public MustOverride Function Advance() As Boolean
+    Public MustOverride Function Reset() As Boolean
+
 #End Region
 
 End Class
@@ -195,8 +222,6 @@ Public MustInherit Class PSGChip : Inherits SoundChip : Implements IPSGChip
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
     End Sub
 
-    MustOverride Sub Advance()
-    MustOverride Sub Reset()
 End Class
 
 Public MustInherit Class SSGChip : Inherits SoundChip : Implements ISSGChip
@@ -207,8 +232,6 @@ Public MustInherit Class SSGChip : Inherits SoundChip : Implements ISSGChip
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
     End Sub
 
-    MustOverride Sub Advance()
-    MustOverride Sub Reset()
 End Class
 
 Public MustInherit Class FMChip : Inherits SoundChip : Implements IFMChip
@@ -218,33 +241,22 @@ Public MustInherit Class FMChip : Inherits SoundChip : Implements IFMChip
         Two_Or_Four = 6
     End Enum
     Public MustOverride ReadOnly Property OpCount As OpCountValue
-
     Public MustOverride ReadOnly Property FMChannelCount As UInteger Implements IFMChip.FMChannelCount
-
-    ''' <summary>
-    ''' The number of operator time slots.
-    ''' </summary>
-    ''' <returns>The number of slots.</returns>
-    Public ReadOnly Property OpSlots As UInteger
+    Public Overridable ReadOnly Property SlotsPerSample As UInteger
         Get
             Return OpCount * FMChannelCount
         End Get
     End Property
-
     Public MustOverride ReadOnly Property CyclesPerSlot As UInteger
-
     Public Overrides ReadOnly Property SampleClockDivider As UInteger
         Get
-            Return OpSlots * CyclesPerSlot
+            Return SlotsPerSample * CyclesPerSlot
         End Get
     End Property
 
     Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
     End Sub
-
-    MustOverride Sub Advance()
-    MustOverride Sub Reset()
 
 End Class
 
@@ -255,9 +267,4 @@ Public MustInherit Class PCMChip : Inherits SoundChip : Implements IPCMChip
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
     End Sub
 
-    MustOverride Sub Advance()
-    MustOverride Sub Reset()
-
 End Class
-
-

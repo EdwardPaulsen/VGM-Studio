@@ -254,7 +254,7 @@ Public Class SegaPCM
 
 #End Region
 
-    Public Class Chip
+    Public Class Chip : Inherits PCMChip
 
         Public Const Ch_Count As Integer = 16
         Public Const Std_Ext_Clock As Integer = 4000000

@@ -8,8 +8,8 @@
 Public Class PSG
 
 #Region "Constants"
-    '' Internal (sample) clock frequencies (fsam)
-    'Public Const Sample_Clock_Divider As ULong = 16
+    ' Divider for sample clock (fsam)
+    Public Const Sample_Clock_Divider As UInteger = 16
 
     Public Const fNumBitCount As UInteger = 10
     Public Const fNumMax As UInteger = (1 << fNumBitCount) - 1
@@ -144,7 +144,7 @@ Public Class PSG
 
         Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
-                Return 16
+                Return Sample_Clock_Divider
             End Get
         End Property
 
@@ -213,15 +213,10 @@ Public Class PSG
 
         End Sub
 
-        'Protected Overrides Sub InitializeFrequencies()
-        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'Sample_Clock_Divider
-        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        'End Sub
-
         ''' <summary>
         ''' Advances the chip by 16 clock cycles and updates output.
         ''' </summary>
-        Overrides Sub Advance()
+        Public Overrides Function Advance() As Boolean
 
             For i As Integer = 0 To 1
                 Output(i) = 0
@@ -279,13 +274,18 @@ Public Class PSG
 
             Next
 
-        End Sub
+            Return True
+        End Function
 
-        Overrides Sub Reset()
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
 
-        End Sub
+        Public Function Read() As Byte
+            Return 0
+        End Function
 
-        Sub Write(value As Byte)
+        Public Function Write(value As Byte) As Boolean
             'STEP 1: Process data write
 
             'Get the latch bit (bit 7) from the value
@@ -351,7 +351,8 @@ Public Class PSG
                 End Select
             End With
 
-        End Sub
+            Return True
+        End Function
 
         '9/23/2026: Added support for Game Gear Stereo
         Public ReadOnly LROutput(,) As Boolean = {{True, True}, {True, True}, {True, True}, {True, True}}

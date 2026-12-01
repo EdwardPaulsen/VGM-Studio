@@ -128,67 +128,24 @@ Public Class SSG
 
 #End Region
 
-    Public MustInherit Class Chip
+    Public MustInherit Class Chip : Inherits SSGChip
 
-#Region "Clock Frequencies"
-
-        Protected _MasterClockFreq As Long
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public Property MasterClockFreq() As Long
+        Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
-                Return _MasterClockFreq
+                Return 16
             End Get
-            Protected Set(value As Long)
-                _MasterClockFreq = value
-            End Set
         End Property
 
-        Protected _IntSampleClockFreq As Single
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public Property IntSampleClockFreq() As Single
+        Public Overrides ReadOnly Property ToneChannelCount As UInteger
             Get
-                Return _IntSampleClockFreq
+                Return 3
             End Get
-            Protected Set(value As Single)
-                _IntSampleClockFreq = value
-            End Set
         End Property
-
-        Protected _ExtSampleClockFreq As Integer
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public Property ExtSampleClockFreq() As Integer
+        Public Overrides ReadOnly Property NoiseChannelCount As UInteger
             Get
-                Return _ExtSampleClockFreq
+                Return 1
             End Get
-            Protected Set(value As Integer)
-                _ExtSampleClockFreq = value
-            End Set
         End Property
-
-        Protected _IntClocksPerExtClock As Double
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public Property IntClocksPerExtClock As Double
-            Get
-                Return _IntClocksPerExtClock
-            End Get
-            Protected Set(value As Double)
-                _IntClocksPerExtClock = value
-            End Set
-        End Property
-
-#End Region
 
         Protected _Registers As SSGRegisters
         ''' <summary>
@@ -205,15 +162,25 @@ Public Class SSG
         End Property
 
 #Region "Methods"
-        Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
-            'Set clock frequencies
-            Me.MasterClockFreq = masterClockFreq
-            Me.ExtSampleClockFreq = extSampleClockFreq
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 5894.6)
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+
             InitializeFrequencies()
+
             Registers = New SSGRegisters(Me)
         End Sub
 
-        Protected MustOverride Sub InitializeFrequencies()
+        Public Overrides Function Advance() As Boolean
+            Return False
+        End Function
+
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
+
+        Public Function Read() As Byte
+            Return 0
+        End Function
 
         ''' <summary>
         ''' Writes a byte of data to a specified address
@@ -324,18 +291,12 @@ End Class
 
 Public Class YM2149
 
-    Public Class Chip
-        Inherits SSG.Chip
+    Public Class Chip : Inherits SSG.Chip
 
-        Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
         End Sub
 
-        Protected Overrides Sub InitializeFrequencies()
-            'TODO: Add code to handle changes in clock divider from YM2203
-            IntSampleClockFreq = MasterClockFreq / 16
-            IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        End Sub
     End Class
 
 End Class

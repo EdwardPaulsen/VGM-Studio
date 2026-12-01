@@ -10,11 +10,20 @@ Public Class OPLL
 
 #Region "Constants"
 
-    ' Operator count per voice
-    Public Const Op_Count As UInteger = 2
+    '' Operator count per voice
+    'Public Const Op_Count As UInteger = 2
 
-    ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As UInteger = 4
+    '' Channel count per chip
+    'Public Const Ch_Count As UInteger = 9
+
+    '' Clock cycles per slot (master clock divider)
+    'Public Const Cycles_Per_Slot As UInteger = 4
+
+    '' Slots per sample (operator count * channel count)
+    'Public Const Slots_Per_Sample As UInteger = Op_Count * Ch_Count
+
+    '' Sample clock divider (cycles per slot * slots per sample)
+    'Public Const Sample_Clock_Divider As UInteger = Cycles_Per_Slot * Slots_Per_Sample
 
 #End Region
 
@@ -210,10 +219,10 @@ Public Class OPLL
             End Set
         End Property
 
-        Sub New(ByRef chip As Chip, Optional opCount As Integer = Op_Count)
+        Sub New(ByRef chip As Chip, Optional opCount As Integer = 2)
             Me.Chip = chip
-            ReDim Op(Op_Count - 1)
-            For i As Integer = 0 To Op.Length - 1
+            ReDim Op(opCount - 1)
+            For i As Integer = 0 To Op.GetUpperBound(0)
                 Op(i) = New OPLLOp(i, chip)
             Next
 
@@ -230,7 +239,6 @@ Public Class OPLL
         Public Block As Byte
         Public Inst As InstType
         Public Vol As Byte
-
         Public ReadOnly Property Index As Integer
         Public ReadOnly Property Chip As Chip
         Sub New(index As Integer, ByRef chip As Chip)
@@ -249,12 +257,20 @@ Public Class OPLL
 
         Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return 2
+                Return OpCountValue.Two
             End Get
         End Property
 
+        ''' <summary>
+        ''' The maximum number of melody channels supported by the chip. OPLL chips support 9 melody channels, but some chips (like the YM2413) can also support 5 rhythm channels.
+        ''' </summary>
+        ''' <returns>The maximum number of melody channels supported by the chip.</returns>
+        ''' </summary>
         Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
+                'OPLL has two FM synthesis modes:
+                '1) 9 2-op melody channels
+                '2) 6 2-op melody channels + 5 rhythm channels
                 Return 9
             End Get
         End Property
@@ -264,6 +280,7 @@ Public Class OPLL
                 Return 4
             End Get
         End Property
+
 
         Protected _Registers As OPLLRegisters
         ''' <summary>
@@ -312,6 +329,7 @@ Public Class OPLL
                 InitializeFilter()
             End If
 
+            'Instantiate registers
             Registers = New OPLLRegisters(Me)
 
             'Instantiate channels
@@ -324,13 +342,13 @@ Public Class OPLL
             UserInst = New OPLLInstrument(Me)
         End Sub
 
-        Overrides Sub Advance()
+        Public Overrides Function Advance() As Boolean
+            Return False
+        End Function
 
-        End Sub
-
-        Overrides Sub Reset()
-
-        End Sub
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
 
         Public Function Read(addr As Byte) As Byte
             Return 0

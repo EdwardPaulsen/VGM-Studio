@@ -11,23 +11,23 @@ Public Class OPM
 
 #Region "Constants"
 
-    ' Operator count per voice
-    Public Const Op_Count As UInteger = 4
+    '' Operator count per voice
+    'Public Const Op_Count As UInteger = 4
 
-    'Channel count
-    Public Const Ch_Count As UInteger = 8
+    ''Channel count
+    'Public Const Ch_Count As UInteger = 8
 
-    ' Total slots cycles per slot
-    Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
+    '' Total slots cycles per slot
+    'Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
 
-    ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As UInteger = 2
+    '' Clock cycles per slot
+    'Public Const Cycles_Per_Slot As UInteger = 2
 
-    ' FM prescaler divider
-    Public Const FM_Prescaler_Divider As UInteger = 1
+    '' FM prescaler divider
+    'Public Const FM_Prescaler_Divider As UInteger = 1
 
-    ' Sample clock frequencies 
-    Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
+    '' Sample clock frequencies 
+    'Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
 
 #End Region
 
@@ -491,7 +491,7 @@ Public Class OPM
 
         Public Output As UInteger
 
-        Public ReadOnly Op(Op_Count - 1) As OPMOp
+        Public ReadOnly Op(3) As OPMOp
         Public ReadOnly Property Index As Integer
         Public ReadOnly Property Chip As Chip
         Sub New(index As Integer, ByRef chip As Chip)
@@ -574,7 +574,7 @@ Public Class OPM
         Public IsCarrier As Boolean?()
         Public ReadOnly Property IsSilent As Boolean
             Get
-                For opIdx = 0 To Op_Count - 1
+                For opIdx = 0 To 3
                     If IsCarrier(opIdx) AndAlso TL(opIdx) <> 127 Then
                         Return False
                     End If
@@ -623,7 +623,7 @@ Public Class OPM
             PMS = 0
 
             Dim size As Integer =
-                Op_Count - 1
+                3
 
             ReDim DT1(size)
             ReDim DT2(size)
@@ -659,7 +659,7 @@ Public Class OPM
                 PMS = .PMS
             End With
 
-            For i As Integer = 0 To Op_Count - 1
+            For i As Integer = 0 To 3
                 With ch.Op(i)
                     DT1(i) = .DT1
                     DT2(i) = .DT2
@@ -743,7 +743,7 @@ Public Class OPM
 
         Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return 4
+                Return OpCountValue.Four
             End Get
         End Property
 
@@ -755,7 +755,13 @@ Public Class OPM
 
         Public Overrides ReadOnly Property CyclesPerSlot As UInteger
             Get
-                Return 1
+                Return 2
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property SlotsPerSample As UInteger
+            Get
+                Return 32
             End Get
         End Property
 
@@ -815,18 +821,13 @@ Public Class OPM
 
         End Sub
 
-        'Protected Overrides Sub InitializeFrequencies()
-        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'Sample_Clock_Divider
-        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        'End Sub
+        Overrides Function Advance() As Boolean
+            Return False
+        End Function
 
-        Overrides Sub Advance()
-
-        End Sub
-
-        Overrides Sub Reset()
-
-        End Sub
+        Overrides Function Reset() As Boolean
+            Return False
+        End Function
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0

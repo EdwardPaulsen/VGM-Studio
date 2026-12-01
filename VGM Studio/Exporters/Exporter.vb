@@ -109,10 +109,20 @@ Public MustInherit Class Exporter
 
             If .YM3526Clock <> 0 Then
                 YM3526Chip = New YM3526.Chip(.YM3526Clock, extSampleClockFreq)
+                ActiveSoundChips.Add(YM3526Chip)
+                If .IsDualYM3526 Then
+                    YM3526Chip2 = New YM3526.Chip(.YM3526Clock, extSampleClockFreq)
+                    ActiveSoundChips.Add(YM3526Chip2)
+                End If
             End If
 
             If .YM3812Clock <> 0 Then
                 YM3812Chip = New YM3812.Chip(.YM3812Clock, extSampleClockFreq)
+                ActiveSoundChips.Add(YM3812Chip)
+                If .IsDualYM3812 Then
+                    YM3812Chip2 = New YM3812.Chip(.YM3812Clock, extSampleClockFreq)
+                    ActiveSoundChips.Add(YM3812Chip2)
+                End If
             End If
 
             If .YM2612Clock <> 0 Then
@@ -141,12 +151,12 @@ Public MustInherit Class Exporter
                 YM2203Chip = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
                 ActiveSoundChips.Add(YM2203Chip)
                 YM2149Chip = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
-                'ActiveSoundChips.Add(YM2149Chip)
+                ActiveSoundChips.Add(YM2149Chip)
                 If VGMFile.IsDualYM2203 Then
                     YM2203Chip2 = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
                     ActiveSoundChips.Add(YM2203Chip2)
                     YM2149Chip2 = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
-                    'ActiveSoundChips.Add(YM2149Chip2)
+                    ActiveSoundChips.Add(YM2149Chip2)
                 End If
             End If
 

@@ -11,11 +11,20 @@ Public Class OPL
 
 #Region "Constants"
 
-    ' Operator count per voice
-    Public Const Op_Count As UInteger = 2
+    '' Operator count per voice
+    'Public Const Op_Count As UInteger = 2
 
-    ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As UInteger = 4
+    '' Channel count per chip
+    'Public Const Ch_Count As UInteger = 9
+
+    '' Clock cycles per slot (master clock divider)
+    'Public Const Cycles_Per_Slot As UInteger = 4
+
+    '' Slots per sample (operator count * channel count)
+    'Public Const Slots_Per_Sample As UInteger = Op_Count * Ch_Count
+
+    '' Sample clock divider (cycles per slot * slots per sample)
+    'Public Const Sample_Clock_Divider As UInteger = Cycles_Per_Slot * Slots_Per_Sample
 
 #End Region
 
@@ -175,7 +184,6 @@ Public Class OPL
             Me.Chip = chip
         End Sub
 
-
     End Class
 
     Public Class OPLChannel
@@ -200,12 +208,12 @@ Public Class OPL
             End Set
         End Property
 
-        Sub New(index As Integer, ByRef chip As Chip, Optional opCount As Integer = Op_Count)
+        Sub New(index As Integer, ByRef chip As Chip, Optional opCount As Integer = 2)
             Me.Index = index
             Me.Chip = chip
 
             ReDim Op(opCount - 1)
-            For opIdx = 0 To Op.Length - 1
+            For opIdx = 0 To Op.GetUpperBound(0)
                 Op(opIdx) = New OPLOp(opIdx, Me)
             Next
         End Sub
@@ -259,89 +267,26 @@ Public Class OPL
 
 #End Region
 
-    Public MustInherit Class Chip
+    Public MustInherit Class Chip : Inherits FMChip
 
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Protected _MasterClockFreq As Long
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public Property MasterClockFreq() As Long
+        Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return _MasterClockFreq
-            End Get
-            Protected Set(value As Long)
-                _MasterClockFreq = value
-            End Set
-        End Property
-
-        Protected _IntSampleClockFreq As Single
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public Property IntSampleClockFreq() As Single
-            Get
-                Return _IntSampleClockFreq
-            End Get
-            Protected Set(value As Single)
-                _IntSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _ExtSampleClockFreq As Integer
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public Property ExtSampleClockFreq() As Integer
-            Get
-                Return _ExtSampleClockFreq
-            End Get
-            Protected Set(value As Integer)
-                _ExtSampleClockFreq = value
-            End Set
-        End Property
-
-        Protected _IntClocksPerExtClock As Double
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public Property IntClocksPerExtClock As Double
-            Get
-                Return _IntClocksPerExtClock
-            End Get
-            Protected Set(value As Double)
-                _IntClocksPerExtClock = value
-            End Set
-        End Property
-
-        Protected _ChannelCount As Integer
-        Public MustOverride ReadOnly Property ChannelCount As Integer
-
-        Protected _TotalOpSlots As Integer
-        ''' <summary>
-        ''' The number of operator time slots.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> value that gives the number of slots.</returns>
-        Public ReadOnly Property TotalOpSlots As Integer
-            Get
-                Return ChannelCount * Op_Count
+                Return OpCountValue.Two
             End Get
         End Property
 
-        Protected _MasterClockDivider As Integer
-        ''' <summary>
-        ''' Number by which to divide the master clock.
-        ''' </summary>
-        ''' <returns>An <c>Integer</c> divisor. 72 for YM2413.</returns>
-        Public ReadOnly Property MasterClockDivider As Integer
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
-                Return TotalOpSlots * Cycles_Per_Slot
+                Return 9
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+            Get
+                Return 4
             End Get
         End Property
 
@@ -378,24 +323,37 @@ Public Class OPL
 #Region "Methods"
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
-            'Set clock frequencies
-            Me.MasterClockFreq = masterClockFreq
-            Me.ExtSampleClockFreq = extSampleClockFreq
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+
             InitializeFrequencies()
+
+            If resample Then
+                InitializeResampler()
+            End If
+
+            If filter Then
+                InitializeFilter()
+            End If
+
+            'Instantiate registers
             Registers = New OPLRegisters(Me)
 
-            ReDim Channel(ChannelCount - 1)
-            For i As Integer = 0 To Channel.Length - 1
+            ReDim Channel(FMChannelCount - 1)
+            For i As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(i) = New OPLChannel(i, Me)
             Next
 
         End Sub
-        Protected Overridable Sub InitializeFrequencies()
-            IntSampleClockFreq = MasterClockFreq / MasterClockDivider
-            IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        End Sub
 
-        Public Function Read(addr As Byte) As Byte
+        Public Overrides Function Advance() As Boolean
+            Return False
+        End Function
+
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
+
+        Public Shadows Function Read(addr As Byte) As Byte
             Return 0
         End Function
 
@@ -502,7 +460,7 @@ Public Class OPL
 
             ElseIf addr >= &HA0 AndAlso addr < &H100 Then
 
-                Static WasPrevFNumWriteHi(ChannelCount - 1) As Boolean
+                Static WasPrevFNumWriteHi(FMChannelCount - 1) As Boolean
 
                 'Get channel index
                 Dim chIdx As Byte =
@@ -592,32 +550,76 @@ End Class
 
 Public Class YM3526
 
-    Public Class Chip
-        Inherits OPL.Chip
+    Public Class Chip : Inherits OPL.Chip
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM3526
-
-        Public Overrides ReadOnly Property ChannelCount As Integer
-            Get
-                Return 9
-            End Get
-        End Property
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
         End Sub
+
+    End Class
+
+End Class
+
+Public Class OPL2
+    Public MustInherit Class Chip : Inherits OPL.Chip
+
+        Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+        End Sub
+
     End Class
 
 End Class
 
 Public Class YM3812
 
-    Public Class Chip
-        Inherits OPL.Chip
+    Public Class Chip : Inherits OPL2.Chip
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM3812
 
-        Public Overrides ReadOnly Property ChannelCount As Integer
+        Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+        End Sub
+
+    End Class
+
+End Class
+
+Public Class OPL3
+    Public MustInherit Class Chip : Inherits OPL2.Chip
+
+        Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return 9
+                Return OpCountValue.Two_Or_Four
+            End Get
+        End Property
+
+        ''' <summary>
+        ''' The maximum number of FM melody channels supported by the chip. OPL3 chips support 18 melody channels, but some chips (like the YMF262) can also support 5 rhythm channels.
+        ''' </summary>
+        ''' <returns>The maximum number of FM melody channels supported by the chip.</returns>
+        ''' </summary>
+        ''' <returns></returns>
+        Public Overrides ReadOnly Property FMChannelCount As UInteger
+            Get
+                'OPL3 and 4 have four FM synthesis modes:
+                '1) 18 2-op melody channels
+                '2) 15 2-op melody channels + 5 rhythm channels 
+                '3) 6 4-op + 6 2-op melody channels
+                '4) 6 4-op + 3 2-op melody channels + 5 rhythm channels
+                Return 18
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property SlotsPerSample As UInteger
+            Get
+                Return 36
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+            Get
+                Return 8
             End Get
         End Property
 
@@ -628,3 +630,21 @@ Public Class YM3812
     End Class
 
 End Class
+
+Public Class OPL4
+    Public MustInherit Class Chip : Inherits OPL3.Chip : Implements IPCMChip
+
+        Public ReadOnly Property PCMChannelCount As UInteger Implements IPCMChip.PCMChannelCount
+            Get
+                Return 24
+            End Get
+        End Property
+
+        Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+        End Sub
+
+    End Class
+
+End Class
+

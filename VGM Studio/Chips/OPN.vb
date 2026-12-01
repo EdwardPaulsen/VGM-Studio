@@ -10,23 +10,23 @@ Public Class OPN
 
 #Region "Constants"
 
-    ' Operator count per voice
-    Public Const Op_Count As UInteger = 4
+    '' Operator count per voice
+    'Public Const Op_Count As UInteger = 4
 
-    'Channel count
-    Public Const Ch_Count As UInteger = 6 'This is 3 for YM2203
+    ''Channel count
+    'Public Const Ch_Count As UInteger = 6 'This is 3 for YM2203
 
-    ' Total slots cycles per slot
-    Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
+    '' Total slots cycles per slot
+    'Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
 
-    ' Clock cycles per slot
-    Public Const Cycles_Per_Slot As UInteger = 1
+    '' Clock cycles per slot
+    'Public Const Cycles_Per_Slot As UInteger = 1
 
-    ' FM prescaler divider
-    Public Const FM_Prescaler_Divider As UInteger = 6 'Selectable on YM2203, YM2608 and YM2610/B
+    '' FM prescaler divider
+    'Public Const FM_Prescaler_Divider As UInteger = 6 'Selectable on YM2203, YM2608 and YM2610/B
 
-    ' Sample clock frequencies 
-    Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
+    '' Sample clock frequencies 
+    'Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
 
     ' Decibels per TL step
     Public Const dB_Per_TL_Step As Single = 0.75
@@ -500,7 +500,7 @@ Public Class OPN
 
         Public Output As UInteger
 
-        Public ReadOnly Op(Op_Count - 1) As OPNOp
+        Public ReadOnly Op(3) As OPNOp
         Public ReadOnly Property Index As Integer
         Public ReadOnly Property Chip As Chip
 
@@ -602,7 +602,7 @@ Public Class OPN
         Public TL As UInteger()
         Public ReadOnly Property IsSilent As Boolean
             Get
-                For opIdx = 0 To Op_Count - 1
+                For opIdx = 0 To 3
                     If IsCarrier(opIdx) AndAlso TL(opIdx) <> 127 Then
                         Return False
                     End If
@@ -658,7 +658,7 @@ Public Class OPN
             PMS = 0
 
             Dim size As Integer =
-                Op_Count - 1
+                3
 
             ReDim DT(size)
             ReDim Multi(size)
@@ -698,7 +698,7 @@ Public Class OPN
                 PMS = .PMS
             End With
 
-            For i As Integer = 0 To Op_Count - 1
+            For i As Integer = 0 To 3
                 With ch.Op(i)
                     DT(i) = .DT
                     Multi(i) = .Multi
@@ -798,31 +798,11 @@ Public Class OPN
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property OpCount As OpCountValue
+        Overrides ReadOnly Property OpCount As OpCountValue
             Get
-                Return 4
+                Return OpCountValue.Four
             End Get
         End Property
-
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 1
-            End Get
-        End Property
-
-        'Protected _FMClockFreq As Single
-        '''' <summary>
-        '''' FM generator clock frequency in Hz.
-        '''' </summary>
-        '''' <returns>The FM generator clock frequency in Hz.</returns>
-        'Public Property FMClockFreq() As Single
-        '    Get
-        '        Return _FMClockFreq
-        '    End Get
-        '    Protected Set(value As Single)
-        '        _FMClockFreq = value
-        '    End Set
-        'End Property
 
         Protected _FMPrescalerDivider As Integer = 6
         ''' <summary>
@@ -837,16 +817,11 @@ Public Class OPN
             End Set
         End Property
 
-        'Protected _FMClockDivider As Integer
-        '''' <summary>
-        '''' Number by which to divide the prescaled FM clock.
-        '''' </summary>
-        '''' <returns>An <c>Integer</c> divisor. 12 for YM2203, 24 for YM2612, etc.</returns>
-        'Public ReadOnly Property FMClockDivider As Integer
-        '    Get
-        '        Return OpSlots * CyclesPerSlot
-        '    End Get
-        'End Property
+        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+            Get
+                Return FMPrescalerDivider
+            End Get
+        End Property
 
         Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
@@ -909,11 +884,13 @@ Public Class OPN
 
         End Sub
 
-        'Protected Overrides Sub InitializeFrequencies()
-        '    'FMClockFreq = MasterClockFreq / FMPrescalerDivider
-        '    IntSampleClockFreq = MasterClockFreq / SampleClockDivider 'FMClockFreq / FMClockDivider
-        '    IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
-        'End Sub
+        Public Overrides Function Advance() As Boolean
+            Return False
+        End Function
+
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0
@@ -1201,6 +1178,13 @@ Public Class YM2203
         ' 2) A YM2149 Sound Source Generator (SSG) / Programmable Sound Generator (PSG) compatible with General Instrument AY-3-8910
 
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2203
+
+        Public Overrides ReadOnly Property SlotsPerSample As UInteger
+            Get
+                Return 12 '4 operators per channel * 3 channels
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
                 Return 3
@@ -1209,12 +1193,6 @@ Public Class YM2203
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
-        End Sub
-
-        Public Overrides Sub Advance()
-        End Sub
-
-        Public Overrides Sub Reset()
         End Sub
 
     End Class
@@ -1289,6 +1267,7 @@ Public Class YM2612
         ' 1) 24 FM-Operator Type N (OPN) Units (6 channels, 4 operators each).
         ' 2) A DAC that can replace the output of channel 6.
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2612
+
         Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get
                 Return 6
@@ -1315,12 +1294,6 @@ Public Class YM2612
         Public Shadows Function Write(addr As RegAddr, value As Byte, port As PortIndex) As Boolean
             Return MyBase.Write(addr, value, If(port = PortIndex.Port0, 0, 3))
         End Function
-
-        Public Overrides Sub Advance()
-        End Sub
-
-        Public Overrides Sub Reset()
-        End Sub
 
     End Class
 
