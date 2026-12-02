@@ -145,6 +145,11 @@ Public MustInherit Class Exporter
 
             If .SegaPCMClock <> 0 Then
                 SegaPCMChip = New SegaPCM.Chip(.SegaPCMClock, extSampleClockFreq, .SegaPCMInterface)
+                ActiveSoundChips.Add(SegaPCMChip)
+                If .IsDualSegaPCM Then
+                    SegaPCMChip2 = New SegaPCM.Chip(.SegaPCMClock, extSampleClockFreq, .SegaPCMInterface)
+                    ActiveSoundChips.Add(SegaPCMChip2)
+                End If
             End If
 
             If .YM2203Clock <> 0 Then
@@ -324,16 +329,6 @@ Public MustInherit Class Exporter
 
         If IsChipAvailable(SN76489Chip) Then
             SN76489Chip.WriteGGStereo(value)
-            Dim pan(3, 1) As Boolean
-            For ch As Integer = 0 To 3
-                For spk As Integer = 0 To 1
-                    pan(ch, spk) = SN76489Chip.LROutput(ch, spk)
-                Next
-            Next
-            Details = $"Pan"
-            For ch As Integer = 0 To 3
-                Details &= $"{If(pan(ch, 0) = True And pan(ch, 1) = False, " R", "")}{If(pan(ch, 0) = False And pan(ch, 1) = True, " L", "")}{If(pan(ch, 0) = True And pan(ch, 1) = True, " C", "")}{If(pan(ch, 0) = False And pan(ch, 1) = False, " ?", "")}"
-            Next
         End If
     End Sub
 
@@ -588,6 +583,19 @@ Public MustInherit Class Exporter
 
 
 #Region "PSG (SN76489 and compatibles) Event Handlers"
+
+    Protected Overridable Sub PSG_GGStereoChanged(ByRef chip As SN76489.Chip) Handles SN76489Chip.GGStereoChanged
+        Dim pan(3, 1) As Boolean
+        For chIdx As Integer = 0 To 3
+            For spkIdx As Integer = 0 To 1
+                pan(chIdx, spkIdx) = chip.LROutput(chIdx, spkIdx)
+            Next
+        Next
+        Details = $"Pan"
+        For ch As Integer = 0 To 3
+            Details &= $"{If(pan(ch, 0) = True And pan(ch, 1) = False, " R", "")}{If(pan(ch, 0) = False And pan(ch, 1) = True, " L", "")}{If(pan(ch, 0) = True And pan(ch, 1) = True, " C", "")}{If(pan(ch, 0) = False And pan(ch, 1) = False, " ?", "")}"
+        Next
+    End Sub
 
     Protected Overridable Sub PSG_FNumLoChanged(ByRef ch As PSG.PSGChannel, fnumLo As Byte) Handles SN76489Chip.FNumLoChanged
         With ch

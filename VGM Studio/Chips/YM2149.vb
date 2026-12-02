@@ -292,6 +292,11 @@ End Class
 Public Class YM2149
 
     Public Class Chip : Inherits SSG.Chip
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
 
         Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)

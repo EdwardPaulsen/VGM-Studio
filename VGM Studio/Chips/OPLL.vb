@@ -255,7 +255,13 @@ Public Class OPLL
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Overrides ReadOnly Property OpCount As OpCountValue
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property OpCount As OpCountValue
             Get
                 Return OpCountValue.Two
             End Get
@@ -320,14 +326,6 @@ Public Class OPLL
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
             InitializeFrequencies()
-
-            If resample Then
-                InitializeResampler()
-            End If
-
-            If filter Then
-                InitializeFilter()
-            End If
 
             'Instantiate registers
             Registers = New OPLLRegisters(Me)

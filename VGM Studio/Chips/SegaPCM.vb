@@ -8,14 +8,12 @@ Public Class SegaPCM
 
 #Region "Constants"
 
-    Public Const Ch_Count As Integer = 8
-
     'Current address is 16.8 fixed-point decimal
-    Const INT_BITS As UInteger = 16
-    Const FRAC_BITS As UInteger = 8
-    Const TOTAL_BITS As UInteger = INT_BITS + FRAC_BITS
+    Private Const WHOLE_BITS As UInteger = 16
+    Private Const FRACT_BITS As UInteger = 8
+    Private Const TOTAL_BITS As UInteger = WHOLE_BITS + FRACT_BITS
 
-    Public Const ADDR_INC_MAX As UInteger = (1 << FRAC_BITS) - 1
+    Public Const ADDR_INC_MAX As UInteger = (1 << FRACT_BITS) - 1
 
 #End Region
 
@@ -131,18 +129,6 @@ Public Class SegaPCM
             ReDim Output(1)
         End Sub
 
-        Public Sub CalculateOutput()
-            For spkIdx As Integer = 0 To 1
-                If (Not Enabled) Or (StartAddr >= EndAddr) Then
-                    Output(spkIdx) = 0
-                Else
-                    Dim samp As Byte =
-                        Chip.ROMData(Bank + (Addr >> 8))
-                    Output(spkIdx) = Chip.OutputLookupTable(samp, Vol(spkIdx))
-                End If
-            Next
-        End Sub
-
         Sub Advance()
             If Not Enabled Then
                 Exit Sub
@@ -158,6 +144,18 @@ Public Class SegaPCM
                 Enabled = Looped
             End If
 
+        End Sub
+
+        Public Sub CalculateOutput()
+            For spkIdx As Integer = 0 To 1
+                If (Not Enabled) Or (StartAddr >= EndAddr) Then
+                    Output(spkIdx) = 0
+                Else
+                    Dim samp As Byte =
+                        Chip.ROMData(Bank + (Addr >> 8))
+                    Output(spkIdx) = Chip.OutputLookupTable(samp, Vol(spkIdx))
+                End If
+            Next
         End Sub
 
     End Class
@@ -256,40 +254,11 @@ Public Class SegaPCM
 
     Public Class Chip : Inherits PCMChip
 
-        Public Const Ch_Count As Integer = 16
-        Public Const Std_Ext_Clock As Integer = 4000000
-        Public Const Ext_Clock_Divider_Slow As Integer = 256 'for early SegaPCM games (e.g. Space Harrier)
-        Public Const Ext_Clock_Divider_Fast As Integer = 128 'for later SegaPCM games
-        Public Const Std_Sample_Clock As Integer = 31250
-        Public Const Std_Clocks_Per_Sample As Integer = Std_Ext_Clock \ Std_Sample_Clock
-
-#Region "Clock Frequencies"
-
-        ''' <summary>
-        ''' Master clock frequency in Hz (4000000 is standard).
-        ''' </summary>
-        ''' <returns></returns>
-        Public ReadOnly Property MasterClockFreq() As Long
-
-        ''' <summary>
-        ''' Internal sample rate in Hz (31250).
-        ''' </summary>
-        ''' <returns></returns>
-        Public ReadOnly Property IntSampleClockFreq() As Single
-
-        ''' <summary>
-        ''' External sample rate (e.g. 44100, 48000, etc.).
-        ''' </summary>
-        ''' <returns></returns>
-        Public ReadOnly Property ExtSampleClockFreq() As Long
-
-        ''' <summary>
-        ''' Number of samples per external sample.
-        ''' </summary>
-        ''' <returns></returns>
-        Public ReadOnly Property IntClocksPerExtClock() As Single
-
-#End Region
+        Public Const Std_Ext_Clock As UInteger = 4000000
+        Public Const Ext_Clock_Divider_Slow As UInteger = 256 'for early SegaPCM games (e.g. Space Harrier)
+        Public Const Ext_Clock_Divider_Fast As UInteger = 128 'for later SegaPCM games
+        Public Const Std_Sample_Clock As UInteger = 31250
+        Public Const Std_Clocks_Per_Sample As UInteger = Std_Ext_Clock \ Std_Sample_Clock
 
 #Region "Lookup Tables"
 
@@ -311,11 +280,36 @@ Public Class SegaPCM
 
 #End Region
 
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property PCMChannelCount As UInteger
+            Get
+                Return 16
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CyclesPerChannel As UInteger
+            Get
+                Return 8
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property SampleClockDivider As UInteger
+            Get
+                'TODO: Implement a way to determine whether the game uses the slow or fast clock divider. For now, just return the fast divider.
+                Return Ext_Clock_Divider_Fast
+            End Get
+        End Property
+
         ''' <summary>
         ''' External sample ROM data
         ''' </summary>
         ''' <returns></returns>
-        Public ReadOnly Property ROMData As Byte() 'List(Of Byte)
+        Public ReadOnly Property ROMData As Byte()
         Public ReadOnly Property BankShift As BankShiftValue
         Public ReadOnly Property BankMask As BankMaskValue
         Public ReadOnly Property Channel As Channel()
@@ -330,17 +324,6 @@ Public Class SegaPCM
             End Set
         End Property
 
-        Public ReadOnly Property Resample As Boolean
-        Public ReadOnly Property IntClocksPerExtClockIntegral As Integer
-        Public ReadOnly Property IntClocksPerExtClockFractional As Single
-        Public ReadOnly Property ResampleRatio As Single
-        Public ReadOnly Property PrevSample As Single()
-        Public ReadOnly Property Sample As Single()
-
-        Public ReadOnly Property Filter As Boolean
-        Public ReadOnly Property FilterAlpha As Double
-        Public ReadOnly Property FilterAlpha_i As Double
-
         ''' <summary>
         ''' Creates a new instance of a SegaPCM chip
         ''' </summary>
@@ -349,11 +332,9 @@ Public Class SegaPCM
         ''' <param name="extSampleClockFreq">The external sample frequency for output in Hz (e.g. 44100).</param>
         ''' <param name="romData">The ROM data containing samples for playback.</param>
         Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, spcmInterface As UInteger, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 15625)
-            'Set clock frequencies
-            _MasterClockFreq = masterClockFreq
-            _IntSampleClockFreq = Me.MasterClockFreq / Ext_Clock_Divider_Fast
-            _ExtSampleClockFreq = extSampleClockFreq
-            _IntClocksPerExtClock = IntSampleClockFreq / Me.ExtSampleClockFreq
+            MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
+
+            InitializeFrequencies()
 
             _BankShift = spcmInterface And &HF
             Select Case BankShift
@@ -368,8 +349,8 @@ Public Class SegaPCM
             _BankMask = BankMaskValue.Mask70 Or ((spcmInterface >> 16) And &HFC)
 
             'Instantiate channels
-            ReDim Channel(Ch_Count - 1)
-            For chIdx As Integer = 0 To Channel.Length - 1
+            ReDim Channel(PCMChannelCount - 1)
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx) = New Channel(chIdx, Me)
             Next
 
@@ -377,25 +358,28 @@ Public Class SegaPCM
 
             GenerateOutputLookupTable()
 
-            'For resampling
-            _Resample = resample
-            IntClocksPerExtClockIntegral = Math.Floor(IntClocksPerExtClock)
-            IntClocksPerExtClockFractional = IntClocksPerExtClock - IntClocksPerExtClockIntegral
-            ResampleRatio = Me.ExtSampleClockFreq / IntSampleClockFreq
-
-            ReDim PrevSample(1)
-            ReDim Sample(1)
-
-            'For filtering
-            _Filter = filter
-            If filter Then
-                FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(IntSampleClockFreq, cutoff)
-                'FilterAlpha = Resampler.GetSinglePoleIIRFilterAlpha(chip.IntSampleClockFreq, cutoff)
-            End If
-
         End Sub
-        Sub Reset()
-        End Sub
+
+        Public Overrides Function Advance() As Boolean
+            'Advance all channels
+            For chIdx As Integer = 0 To Channel.Length - 1
+                Dim ch As Channel =
+                    Channel(chIdx)
+                With ch
+                    .Advance()
+                    'Check for finished samples
+                    If .StartAddr >= .EndAddr Then
+                        RaiseEvent EndAddrReached(ch)
+                    End If
+                End With
+            Next
+
+            Return True
+        End Function
+
+        Public Overrides Function Reset() As Boolean
+            Return False
+        End Function
 
         Public Sub WriteROMData(data As Byte(), addr As Integer)
             Array.Copy(data, 0, ROMData, addr, data.Length)
@@ -461,62 +445,40 @@ Public Class SegaPCM
 
         End Sub
 
-        Sub Advance()
-            CalculateOutput()
-
-            'Advance all channels
-            For chIdx As Integer = 0 To Channel.Length - 1
-                Dim ch As Channel =
-                    Channel(chIdx)
-                With ch
-                    .Advance()
-                    'Check for finished samples
-                    If .StartAddr >= .EndAddr Then
-                        RaiseEvent EndAddrReached(ch)
-                    End If
-                End With
-            Next
-        End Sub
-
         Private Sub CalculateOutput()
-            _Output = {0, 0}
-            For chIdx As Integer = 0 To Channel.Length - 1
-                'CalculateChannelOutput(chIdx)
+            Output = {0, 0}
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
                     .CalculateOutput()
                     For spkIdx As Integer = 0 To 1
-                        _Output(spkIdx) += .Output(spkIdx)
+                        Output(spkIdx) += .Output(spkIdx)
                     Next
                 End With
             Next
         End Sub
 
         Public Sub GenerateSamples(ByRef samples As Single(,))
+            'Figure out how many raw samples to generate
+            'based on the number of output samples requested
+            'and the ratio of internal clocks to external clocks
+
             Dim outLen As Integer = samples.GetUpperBound(0) + 1
-            Dim rawLen As Double = outLen * IntClocksPerExtClock
-            Dim rawLenInt As Integer = Math.Floor(rawLen)
+            Static rawLen As Double = 0
+            rawLen += outLen * IntClocksPerExtClock
 
-            Static rawLenFrac As Double = 0
-            rawLenFrac += rawLen - rawLenInt
+            Dim rawLenWhole As Integer = Math.Floor(rawLen)
+            rawLen -= rawLenWhole
 
-            If rawLenFrac >= 1 Then
-                rawLenInt += Math.Floor(rawLenFrac)
-                rawLenFrac -= Math.Floor(rawLenFrac)
-            End If
-
-            If rawLenInt = 0 Then
+            If rawLenWhole = 0 Then
                 Exit Sub
             End If
 
-            Dim rawsamples(rawLenInt - 1, 1) As Single
+            Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
 
-            CalculateOutput()
-
-            For i As Integer = 0 To rawsamples.GetUpperBound(0)
-                For j As Integer = 0 To 1
-                    'Output is 12-bit unsigned
-                    'In this implementation, the output is already converted to 32-bit float
-                    rawsamples(i, j) = Output(j)
+            For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
+                CalculateOutput()
+                For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
+                    rawsamples(sampIdx, spkIdx) = Output(spkIdx)
                 Next
                 Advance()
             Next
@@ -542,16 +504,16 @@ Public Class SegaPCM
 
         End Sub
 
-        Public Event VolLChanged(ByRef ch As Channel) '(chIdx As Integer, vol As Integer)
-        Public Event VolRChanged(ByRef ch As Channel) '(chIdx As Integer, vol As Integer)
-        Public Event LoopAddrLoChanged(ByRef ch As Channel) '(chIdx As Integer, addrLo As Integer)
-        Public Event LoopAddrHiChanged(ByRef ch As Channel) '(chIdx As Integer, addrHi As Integer)
-        Public Event EndAddrChanged(ByRef ch As Channel) '(chIdx As Integer, addr As Integer)
-        Public Event AddrIncChanged(ByRef ch As Channel) '(chIdx As Integer, inc As Integer)
-        Public Event StartAddrLoChanged(ByRef ch As Channel) '(chIdx As Integer, addrLo As Integer)
-        Public Event StartAddrHiChanged(ByRef ch As Channel) '(chIdx As Integer, addrHi As Integer)
-        Public Event MuteLoopBankChanged(ByRef ch As Channel) '(chIdx As Integer, enabled As Boolean, looped As Boolean, bank As Integer)
-        Public Event EndAddrReached(ByRef ch As Channel) '(chIdx As Integer)
+        Public Event VolLChanged(ByRef ch As Channel)
+        Public Event VolRChanged(ByRef ch As Channel)
+        Public Event LoopAddrLoChanged(ByRef ch As Channel)
+        Public Event LoopAddrHiChanged(ByRef ch As Channel)
+        Public Event EndAddrChanged(ByRef ch As Channel)
+        Public Event AddrIncChanged(ByRef ch As Channel)
+        Public Event StartAddrLoChanged(ByRef ch As Channel)
+        Public Event StartAddrHiChanged(ByRef ch As Channel)
+        Public Event MuteLoopBankChanged(ByRef ch As Channel)
+        Public Event EndAddrReached(ByRef ch As Channel)
 
     End Class
 

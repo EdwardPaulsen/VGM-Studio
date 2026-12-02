@@ -741,6 +741,12 @@ Public Class OPM
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
+
         Overrides ReadOnly Property OpCount As OpCountValue
             Get
                 Return OpCountValue.Four
@@ -801,14 +807,6 @@ Public Class OPM
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
             InitializeFrequencies()
-
-            If resample Then
-                InitializeResampler()
-            End If
-
-            If filter Then
-                InitializeFilter()
-            End If
 
             'Instantiate registers
             Registers = New OPMRegisters(Me)

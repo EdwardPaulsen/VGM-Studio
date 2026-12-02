@@ -865,14 +865,6 @@ Public Class OPN
 
             InitializeFrequencies()
 
-            If resample Then
-                InitializeResampler()
-            End If
-
-            If filter Then
-                InitializeFilter()
-            End If
-
             'Instantiate registers
             Registers = New OPNRegisters(Me)
 
@@ -1179,6 +1171,12 @@ Public Class YM2203
 
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2203
 
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SlotsPerSample As UInteger
             Get
                 Return 12 '4 operators per channel * 3 channels
@@ -1267,6 +1265,12 @@ Public Class YM2612
         ' 1) 24 FM-Operator Type N (OPN) Units (6 channels, 4 operators each).
         ' 2) A DAC that can replace the output of channel 6.
         Public Overrides ReadOnly Property ChipType As ChipType = ChipType.YM2612
+
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
 
         Public Overrides ReadOnly Property FMChannelCount As UInteger
             Get

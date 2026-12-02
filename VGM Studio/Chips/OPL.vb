@@ -9,25 +9,6 @@ Imports VGM_Studio.OPL
 
 Public Class OPL
 
-#Region "Constants"
-
-    '' Operator count per voice
-    'Public Const Op_Count As UInteger = 2
-
-    '' Channel count per chip
-    'Public Const Ch_Count As UInteger = 9
-
-    '' Clock cycles per slot (master clock divider)
-    'Public Const Cycles_Per_Slot As UInteger = 4
-
-    '' Slots per sample (operator count * channel count)
-    'Public Const Slots_Per_Sample As UInteger = Op_Count * Ch_Count
-
-    '' Sample clock divider (cycles per slot * slots per sample)
-    'Public Const Sample_Clock_Divider As UInteger = Cycles_Per_Slot * Slots_Per_Sample
-
-#End Region
-
 #Region "Shared Methods"
 
     Const PhaseIncMax As UInteger = (1 << 20) - 1
@@ -272,6 +253,12 @@ Public Class OPL
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
         Overrides ReadOnly Property OpCount As OpCountValue
             Get
                 Return OpCountValue.Two
@@ -324,16 +311,7 @@ Public Class OPL
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
-
             InitializeFrequencies()
-
-            If resample Then
-                InitializeResampler()
-            End If
-
-            If filter Then
-                InitializeFilter()
-            End If
 
             'Instantiate registers
             Registers = New OPLRegisters(Me)
@@ -587,6 +565,12 @@ End Class
 
 Public Class OPL3
     Public MustInherit Class Chip : Inherits OPL2.Chip
+
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
 
         Overrides ReadOnly Property OpCount As OpCountValue
             Get

@@ -118,6 +118,7 @@ Public Class PSG
     End Class
 
     Public Class PSGChannel
+
         Public FNum As UInteger
         Public Atten As UInteger
         Public Counter As Integer
@@ -135,8 +136,57 @@ Public Class PSG
             Polarity = 1
             Output = 0
         End Sub
-    End Class
 
+        Public Function Advance() As Boolean
+            If FNum > 1 Then
+                Counter -= 1
+                If Counter <= 0 Then
+                    Polarity = -Polarity
+                    If Index = ChValue.Noise Then
+                        'Shift noise output once every full period
+                        If Polarity = 1 Then
+                            With Chip.Registers
+                                Dim FB As UShort
+                                Select Case .NoiseFB
+                                    Case NoiseFB.Periodic
+                                        FB = .Shift And 1
+                                    Case NoiseFB.White
+                                        FB = Parity(.Shift And .TapBits)
+                                End Select
+                                .Shift >>= 1
+                                .Shift = .Shift Or (FB << (.ShiftWidth - 1))
+                            End With
+                        End If
+                    End If
+
+                    'Reset counter
+                    If Index = ChValue.Noise AndAlso Chip.Registers.NoiseRate = NoiseRate.Tone3 Then
+                        Counter += Chip.Channel(ChValue.Tone3).FNum
+                    Else
+                        Counter += FNum
+                    End If
+
+                End If
+            End If
+            Return True
+        End Function
+
+        Public Sub CalculateOutput()
+            If FNum <= 1 Then
+                Output = 1
+            Else
+                If Index = ChValue.Noise Then
+                    If Polarity = 1 Then
+                        Output = Chip.Registers.Shift And 1
+                    End If
+                Else
+                    Output = Polarity
+                End If
+
+            End If
+        End Sub
+
+    End Class
 
 #End Region
 
@@ -191,21 +241,15 @@ Public Class PSG
 
 #Region "Methods"
 
-        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional mask As UShort = &H8000, Optional tap As UShort = &H9, Optional width As UInteger = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 3390)
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional mask As UShort = &H8000, Optional tap As UShort = &H9, Optional width As UInteger = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 3390)
             MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
 
             InitializeFrequencies()
 
-            If resample Then
-                InitializeResampler()
-            End If
-
-            If filter Then
-                InitializeFilter()
-            End If
-
+            'Instantiate registers
             Registers = New PSGRegisters(Me, mask, tap, width)
 
+            'Instantiate channels
             ReDim Channel(ToneChannelCount + NoiseChannelCount - 1)
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx) = New PSGChannel(chIdx, Me)
@@ -213,68 +257,71 @@ Public Class PSG
 
         End Sub
 
-        ''' <summary>
-        ''' Advances the chip by 16 clock cycles and updates output.
-        ''' </summary>
         Public Overrides Function Advance() As Boolean
-
-            For i As Integer = 0 To 1
-                Output(i) = 0
-            Next
-
             For chIdx As Integer = 0 To 3
                 Dim ch As PSGChannel =
                     Channel(chIdx)
-                With ch
-                    If .FNum <= 1 Then
-                        .Output = 1
-                    Else
-                        .Counter -= 1
-                        If .Counter <= 0 Then
-                            .Polarity = - .Polarity
-                            If chIdx = ChValue.Noise Then
-                                'Shift noise output once every full period
-                                If .Polarity = 1 Then
-                                    With Registers
-                                        Dim FB As UShort
-                                        Select Case .NoiseFB
-                                            Case NoiseFB.Periodic
-                                                FB = .Shift And 1
-                                            Case NoiseFB.White
-                                                FB = Parity(.Shift And .TapBits)
-                                        End Select
-                                        ch.Output = .Shift And 1
-                                        .Shift >>= 1
-                                        .Shift = .Shift Or (FB << (.ShiftWidth - 1))
-                                    End With
-                                End If
-                            Else
-                                .Output = .Polarity
-                            End If
-
-                            'Reset counter
-                            If chIdx = ChValue.Noise AndAlso Registers.NoiseRate = NoiseRate.Tone3 Then
-                                .Counter += Channel(ChValue.Tone3).FNum
-                            Else
-                                .Counter += .FNum
-                            End If
-
-                        End If
-                    End If
-                End With
-
-                'Accumulate output
-                For spkIdx As Integer = 0 To 1
-                    With ch
-                        If LROutput(chIdx, spkIdx) Then
-                            Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
-                        End If
-                    End With
-                Next
-
+                ch.Advance()
             Next
-
             Return True
+
+            'For spkIdx As Integer = 0 To 1
+            '    Output(spkIdx) = 0
+            'Next
+
+            'For chIdx As Integer = 0 To 3
+            '    Dim ch As PSGChannel =
+            '        Channel(chIdx)
+            '    With ch
+            '        If .FNum <= 1 Then
+            '            .Output = 1
+            '        Else
+            '            .Counter -= 1
+            '            If .Counter <= 0 Then
+            '                .Polarity = - .Polarity
+            '                If chIdx = ChValue.Noise Then
+            '                    'Shift noise output once every full period
+            '                    If .Polarity = 1 Then
+            '                        With Registers
+            '                            Dim FB As UShort
+            '                            Select Case .NoiseFB
+            '                                Case NoiseFB.Periodic
+            '                                    FB = .Shift And 1
+            '                                Case NoiseFB.White
+            '                                    FB = Parity(.Shift And .TapBits)
+            '                            End Select
+            '                            ch.Output = .Shift And 1
+            '                            .Shift >>= 1
+            '                            .Shift = .Shift Or (FB << (.ShiftWidth - 1))
+            '                        End With
+            '                    End If
+            '                Else
+            '                    .Output = .Polarity
+            '                End If
+
+            '                'Reset counter
+            '                If chIdx = ChValue.Noise AndAlso Registers.NoiseRate = NoiseRate.Tone3 Then
+            '                    .Counter += Channel(ChValue.Tone3).FNum
+            '                Else
+            '                    .Counter += .FNum
+            '                End If
+
+            '            End If
+            '        End If
+            '    End With
+
+            '    'Accumulate output
+            '    For spkIdx As Integer = 0 To 1
+            '        With ch
+            '            If LROutput(chIdx, spkIdx) Then
+            '                Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
+            '            End If
+            '        End With
+            '    Next
+
+            'Next
+
+            'Return True
         End Function
 
         Public Overrides Function Reset() As Boolean
@@ -286,8 +333,6 @@ Public Class PSG
         End Function
 
         Public Function Write(value As Byte) As Boolean
-            'STEP 1: Process data write
-
             'Get the latch bit (bit 7) from the value
             Dim latch As Boolean =
                 (value And RegMask.Latch) <> 0
@@ -314,12 +359,10 @@ Public Class PSG
                         If chIdx = ChValue.Noise Then
                             Registers.NoiseFB = (data And RegMask.NoiseFB) >> 2
                             Registers.NoiseRate = data And RegMask.NoiseRate
-
                             .FNum =
                                 If(Registers.NoiseRate = NoiseRate.Tone3,
                                     Channel(ChValue.Tone3).FNum,
                                     Math.Pow(2, Registers.NoiseRate) << 4)
-
                             Registers.Shift = Registers.ShiftMask
                             With Registers
                                 RaiseEvent NoiseTypeChanged(Me)
@@ -358,35 +401,50 @@ Public Class PSG
         Public ReadOnly LROutput(,) As Boolean = {{True, True}, {True, True}, {True, True}, {True, True}}
 
         Sub WriteGGStereo(data As Byte)
-            For i As Integer = 0 To 7
-                LROutput(i Mod 4, If(i < 3, 1, 0)) = ((data >> i) And 1) = 1
+            For bitIdx As Integer = 0 To 7
+                LROutput(bitIdx Mod 4, If(bitIdx < 3, 1, 0)) = ((data >> bitIdx) And 1) = 1
             Next
+            RaiseEvent GGStereoChanged(Me)
         End Sub
 
 #End Region
 
-#Region "Output"
+        Public Sub CalculateOutput()
+            Output = {0, 0}
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                With Channel(chIdx)
+                    .CalculateOutput()
+                    For spkIdx As Integer = 0 To 1
+                        If LROutput(chIdx, spkIdx) Then
+                            Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
+                        End If
+                    Next
+                End With
+            Next
+        End Sub
+
         Public Sub GenerateSamples(ByRef samples As Single(,))
+            'Figure out how many raw samples to generate
+            'based on the number of output samples requested
+            'and the ratio of internal clocks to external clocks
+
             Dim outLen As Integer = samples.GetUpperBound(0) + 1
-            Dim rawLen As Double = outLen * IntClocksPerExtClock
-            Dim rawLenInt As Integer = Math.Floor(rawLen)
+            Static rawLen As Double = 0
+            rawLen += outLen * IntClocksPerExtClock
 
-            Static rawLenFrac As Double = 0
-            rawLenFrac += rawLen - rawLenInt
+            Dim rawLenWhole As Integer = Math.Floor(rawLen)
+            rawLen -= rawLenWhole
 
-            If rawLenFrac >= 1 Then
-                rawLenInt += Math.Floor(rawLenFrac)
-                rawLenFrac -= Math.Floor(rawLenFrac)
+            If rawLenWhole = 0 Then
+                Exit Sub
             End If
 
-            Dim rawsamples(rawLenInt - 1, 1) As Single
+            Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
 
-            For i As Integer = 0 To rawsamples.GetUpperBound(0)
-                For j As Integer = 0 To 1
-                    If Output(j) <> 0 Then
-                        Dim foo As Integer = 0
-                    End If
-                    rawsamples(i, j) = Output(j)
+            For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
+                CalculateOutput()
+                For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
+                    rawsamples(sampIdx, spkIdx) = Output(spkIdx)
                 Next
                 Advance()
             Next
@@ -410,7 +468,6 @@ Public Class PSG
 
         End Sub
 
-#End Region
 
 #Region "Events"
 
@@ -420,6 +477,7 @@ Public Class PSG
         Public Event ToneAttenChanged(ByRef ch As PSGChannel)
         Public Event NoiseTypeChanged(ByRef chip As Chip)
         Public Event NoiseAttenChanged(ByRef ch As PSGChannel)
+        Public Event GGStereoChanged(ByRef chip As Chip)
 
 #End Region
 
@@ -431,8 +489,13 @@ Public Class SN76489
 
     Public Class Chip
         Inherits PSG.Chip
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
 
-        Sub New(masterClockFreq As Integer, extSampleClockFreq As Integer, Optional mask As UShort = &H8000, Optional tap As Short = &H9, Optional width As Byte = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 3390)
+        Sub New(masterClockFreq As Integer, extSampleClockFreq As Integer, Optional mask As UShort = &H8000, Optional tap As Short = &H9, Optional width As Byte = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 27120)
             MyBase.New(masterClockFreq, extSampleClockFreq, mask, tap, width, flags, resample, filter, cutoff)
         End Sub
     End Class

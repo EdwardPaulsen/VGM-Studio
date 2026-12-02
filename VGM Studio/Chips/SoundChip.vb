@@ -108,6 +108,8 @@ Public MustInherit Class SoundChip
         End Set
     End Property
 
+    Public MustOverride ReadOnly Property SpeakerCount As UInteger
+
     Protected _HighQuality As Boolean
     ''' <summary>
     ''' Generate highest quality output, ignoring limitations of original chip. 
@@ -177,23 +179,52 @@ Public MustInherit Class SoundChip
 
 #Region "Methods"
 
-    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
+    ''' <summary>
+    ''' Creates a new instance of a <c>SoundChip</c> object.
+    ''' </summary>
+    ''' <param name="masterClockFreq">The master clock frequency in Hz.</param>
+    ''' <param name="extSampleClockFreq">The external sample frequency in Hz.</param>
+    ''' <param name="highQuality">Render output in high quality (if available).</param>
+    ''' <param name="resample">Resample the output to match the external sample frequency.</param>
+    ''' <param name="filter">Use a low-pass filter on the output.</param>
+    ''' <param name="cutoff">The cutoff frequency for the low-pass filter (Nyquist frequency is default).</param>
+    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <c>InitializeFrequencies</c>.</remarks>
+    Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 0)
         With Me
             .MasterClockFreq = masterClockFreq
             .ExtSampleClockFreq = extSampleClockFreq
             .HighQuality = highQuality
             .Resample = resample
             .Filter = filter
-            .Cutoff = cutoff
+            'Clamp filter cutoff value between 0 and the master clock frequency
+            cutoff = Math.Clamp(cutoff, 0, masterClockFreq)
+            'Set filter cutoff to the Nyquist frequency by default
+            .Cutoff = If(cutoff <> 0, cutoff, extSampleClockFreq / 2)
         End With
     End Sub
 
+
+    ''' <summary>
+    ''' Initializes frequencies, the resampler, and the low-pass filter
+    ''' </summary>
+    ''' <remarks>Call this in the constructor of derived classes immediately after <c>Me.New</c>.</remarks>
     Protected Sub InitializeFrequencies()
         IntSampleClockFreq = MasterClockFreq / SampleClockDivider
         IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
+
+        If Resample Then
+            InitializeResampler()
+        End If
+
+        If Filter Then
+            InitializeFilter()
+        End If
     End Sub
 
-    Protected Sub InitializeResampler()
+    ''' <summary>
+    ''' Initializes the resampler.
+    ''' </summary>
+    Private Sub InitializeResampler()
         WholeIntClocksPerExtClock = Math.Floor(IntClocksPerExtClock)
         FractIntClocksPerExtClock = IntClocksPerExtClock - WholeIntClocksPerExtClock
 
@@ -203,7 +234,10 @@ Public MustInherit Class SoundChip
         ReDim Sample(1)
     End Sub
 
-    Protected Sub InitializeFilter()
+    ''' <summary>
+    ''' Initializes the low-pass filter.
+    ''' </summary>
+    Private Sub InitializeFilter()
         FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(IntSampleClockFreq, Cutoff)
     End Sub
 
@@ -262,7 +296,18 @@ End Class
 
 Public MustInherit Class PCMChip : Inherits SoundChip : Implements IPCMChip
     Public MustOverride ReadOnly Property PCMChannelCount As UInteger Implements IPCMChip.PCMChannelCount
+    Public MustOverride ReadOnly Property CyclesPerChannel As UInteger
 
+    ''' <summary>
+    ''' Creates a new instance of a <c>PCMChip</c> object.
+    ''' </summary>
+    ''' <param name="masterClockFreq">The master clock frequency in Hz.</param>
+    ''' <param name="extSampleClockFreq">The external sample frequency in Hz.</param>
+    ''' <param name="highQuality">Render output in high quality (if available).</param>
+    ''' <param name="resample">Resample the output to match the external sample frequency.</param>
+    ''' <param name="filter">Use a low-pass filter on the output.</param>
+    ''' <param name="cutoff">The cutoff frequency for the low-pass filter (Nyquist frequency is default).</param>
+    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <c>InitializeFrequencies</c>.</remarks>
     Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
     End Sub
