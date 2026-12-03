@@ -12,12 +12,14 @@ Public Class RF5C
 #Region "Constants"
 
     'Current address is 16.11 fixed-point decimal
-    Const WHOLE_BITS As UInteger = 16
-    Const FRACT_BITS As UInteger = 11
-    Const TOTAL_BITS As UInteger = WHOLE_BITS + FRACT_BITS
+    Const ADDR_BITS_WHOLE As UInteger = 16
+    Const ADDR_BITS_FRACT As UInteger = 11
+    Const ADDR_BITS As UInteger = ADDR_BITS_WHOLE + ADDR_BITS_FRACT
     Const LOOP_END = &HFF
 
-    Public Const ADDR_INC_MAX As UInteger = (1 << FRACT_BITS) - 1
+    Public Const ADDR_INC_MAX As UInteger = (1 << ADDR_BITS_FRACT) - 1
+    Public Const ADDR_MAX As UInteger = (1 << ADDR_BITS) - 1
+
 
 #End Region
 
@@ -167,7 +169,7 @@ Public Class RF5C
             If Not Enabled Then
                 'Reload PCM RAM address pointers when channels are OFF
                 If Not Enabled Then
-                    Addr = StartAddr << (8 + FRACT_BITS)
+                    Addr = StartAddr << (8 + ADDR_BITS_FRACT)
                 End If
                 Sample = 0
                 Exit Sub
@@ -181,18 +183,18 @@ Public Class RF5C
 
             'Get current sample
             Dim thisSample As Integer =
-                Chip.PCMRAM(Addr >> FRACT_BITS)
+                Chip.PCMRAM(Addr >> ADDR_BITS_FRACT)
             'Check for loop end marker
             If thisSample = LOOP_END Then
                 'Preview next sample
                 Dim nextSample As Byte =
-                    Chip.PCMRAM(LoopAddr >> FRACT_BITS)
+                    Chip.PCMRAM(LoopAddr >> ADDR_BITS_FRACT)
                 Sample = (If(nextSample = LOOP_END, 0, nextSample))
-                nextAddr = (LoopAddr << FRACT_BITS) And ((1 << TOTAL_BITS) - 1)
+                nextAddr = (LoopAddr << ADDR_BITS_FRACT) And ADDR_MAX
             Else
                 'Get current sample
                 Sample = thisSample
-                nextAddr = (Addr + AddrInc) And ((1 << TOTAL_BITS) - 1)
+                nextAddr = (Addr + AddrInc) And ADDR_MAX
             End If
             'Increment address
             Addr = nextAddr
@@ -318,40 +320,6 @@ Public Class RF5C
 
     Public MustInherit Class Chip : Inherits PCMChip
 
-#Region "Clock Frequencies"
-
-        ''' <summary>
-        ''' Master clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The master clock frequency of the chip in Hz.</returns>
-        Public ReadOnly Property MasterClockFreq() As Long
-
-        ''' <summary>
-        ''' FM generator clock frequency in Hz.
-        ''' </summary>
-        ''' <returns>The FM generator clock in Hz.</returns>
-        Public ReadOnly Property FMClockFreq() As Single
-
-        ''' <summary>
-        ''' Internal sample clock rate in Hz.
-        ''' </summary>
-        ''' <returns>The internal sampling rate of the chip in Hz.</returns>
-        Public ReadOnly Property IntSampleClockFreq() As Single
-
-        ''' <summary>
-        ''' External sample clock frequency
-        ''' </summary>
-        ''' <returns>The external sampling rate of the chip in Hz.</returns>
-        Public ReadOnly Property ExtSampleClockFreq() As Integer
-
-        ''' <summary>
-        ''' Number of internal clocks per external sample
-        ''' </summary>
-        ''' <returns>The number of internal clocks per external sample in Hz.</returns>
-        Public ReadOnly Property IntClocksPerExtClock As Double
-
-#End Region
-
 #Region "Lookup Tables"
 
         'Sample magnitude, envelope, pan
@@ -417,8 +385,6 @@ Public Class RF5C
         Public PCMRAM(65535) As Byte
         Public RAMWriteAddr As UInteger
         Public Channel As Channel()
-        Public PrevOutput(1) As Single
-        Public Output(1) As Single
 
         Private _ChannelLatch As Integer
         Public Property ChannelLatch As Integer
@@ -433,7 +399,7 @@ Public Class RF5C
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 16276.041666666666) '7973)
             MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
             Reset()
 
@@ -445,8 +411,6 @@ Public Class RF5C
             If Not Enabled Then
                 Return False
             End If
-
-            CalculateOutput()
 
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
@@ -521,7 +485,7 @@ Public Class RF5C
                             .StartAddr = value << 8 '16.11 fixed point
                             'Reload PCM RAM address if channel is OFF
                             If Not .Enabled Then
-                                .Addr = .StartAddr << (8 + FRACT_BITS)
+                                .Addr = .StartAddr << (8 + ADDR_BITS_FRACT)
                             End If
                         End With
                         RaiseEvent StartAddressChanged(ch)
@@ -566,7 +530,7 @@ Public Class RF5C
                                 .Enabled = ((value >> i) And 1) = 0
                                 'Reload PCM RAM address if channel is OFF
                                 If Not .Enabled Then
-                                    .Addr = .StartAddr << (8 + FRACT_BITS)
+                                    .Addr = .StartAddr << (8 + ADDR_BITS_FRACT)
                                 End If
                             End With
                         Next
@@ -581,7 +545,7 @@ Public Class RF5C
 
         End Function
 
-        Public Sub CalculateOutput()
+        Protected Overrides Sub CalculateOutput()
             Output = {0, 0}
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
@@ -592,53 +556,6 @@ Public Class RF5C
                     Next
                 End With
             Next
-        End Sub
-
-        Public Sub GenerateSamples(ByRef samples As Single(,))
-            'Figure out how many raw samples to generate
-            'based on the number of output samples requested
-            'and the ratio of internal clocks to external clocks
-
-            Dim outLen As Integer = samples.GetUpperBound(0) + 1
-            Static rawLen As Double = 0
-            rawLen += outLen * IntClocksPerExtClock
-
-            Dim rawLenWhole As Integer = Math.Floor(rawLen)
-            rawLen -= rawLenWhole
-
-            If rawLenWhole = 0 Then
-                Exit Sub
-            End If
-
-            Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
-
-            For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
-                CalculateOutput()
-                For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
-                    rawsamples(sampIdx, spkIdx) = Output(spkIdx)
-                Next
-                Advance()
-            Next
-
-            Dim upsample As Boolean =
-                rawLen < outLen
-
-            Static prevsample As Single() = {0, 0}
-
-            If upsample Then
-                'Resample before applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-
-                ''Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevsample, FilterAlpha)
-            Else
-                ''Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(rawsamples, prevsample, FilterAlpha)
-
-                'Resample after applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-            End If
-
         End Sub
 
 #Region "Events"

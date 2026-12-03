@@ -245,55 +245,53 @@ Public Class WAVExporter
         End If
 
         If YM2151Chip IsNot Nothing Then
-                Dim opmSamples(sampleCount - 1, 1) As Integer
-                Nuked.OPM.GenerateStream(NukedOPMChipState, opmSamples, sampleCount)
-                For curSample As Integer = 0 To opmSamples.GetUpperBound(0)
-                    For i As Integer = 0 To 1
-                        samples(curSample, i) += opmSamples(curSample, i) / 262143
-                    Next
+            Dim opmSamples(sampleCount - 1, 1) As Integer
+            Nuked.OPM.GenerateStream(NukedOPMChipState, opmSamples, sampleCount)
+            For curSample As Integer = 0 To opmSamples.GetUpperBound(0)
+                For i As Integer = 0 To 1
+                    samples(curSample, i) += opmSamples(curSample, i) / 262143
                 Next
+            Next
+        End If
 
-            End If
-
-            If RF5C68Chip IsNot Nothing Then
-                Dim rf5cSamples(sampleCount - 1, 1) As Single
-                RF5C68Chip?.GenerateSamples(rf5cSamples)
-                For curSample As Integer = 0 To rf5cSamples.GetUpperBound(0)
-                    For i As Integer = 0 To 1
-                        samples(curSample, i) += rf5cSamples(curSample, i)
-                    Next
+        If RF5C68Chip IsNot Nothing Then
+            Dim rf5cSamples(sampleCount - 1, 1) As Single
+            RF5C68Chip?.GenerateSamples(rf5cSamples)
+            For curSample As Integer = 0 To rf5cSamples.GetUpperBound(0)
+                For i As Integer = 0 To 1
+                    samples(curSample, i) += rf5cSamples(curSample, i)
                 Next
-            End If
+            Next
+        End If
 
-            If RF5C164Chip IsNot Nothing Then
-                Dim rf5cSamples(sampleCount - 1, 1) As Single
-                RF5C164Chip?.GenerateSamples(rf5cSamples)
-                For curSample As Integer = 0 To rf5cSamples.GetUpperBound(0)
-                    For i As Integer = 0 To 1
-                        samples(curSample, i) += rf5cSamples(curSample, i)
-                    Next
+        If RF5C164Chip IsNot Nothing Then
+            Dim rf5cSamples(sampleCount - 1, 1) As Single
+            RF5C164Chip?.GenerateSamples(rf5cSamples)
+            For curSample As Integer = 0 To rf5cSamples.GetUpperBound(0)
+                For i As Integer = 0 To 1
+                    samples(curSample, i) += rf5cSamples(curSample, i)
                 Next
-            End If
+            Next
+        End If
 
-            If SegaPCMChip IsNot Nothing Then
-                Dim spcmsamples(sampleCount - 1, 1) As Single
-                SegaPCMChip?.GenerateSamples(spcmsamples)
-                For curSample As Integer = 0 To spcmsamples.GetUpperBound(0)
-                    For i As Integer = 0 To 1
-                        samples(curSample, i) += spcmsamples(curSample, i)
-                    Next
+        If SegaPCMChip IsNot Nothing Then
+            Dim spcmsamples(sampleCount - 1, 1) As Single
+            SegaPCMChip?.GenerateSamples(spcmsamples)
+            For curSample As Integer = 0 To spcmsamples.GetUpperBound(0)
+                For i As Integer = 0 To 1
+                    samples(curSample, i) += spcmsamples(curSample, i)
                 Next
+            Next
+        End If
 
-            End If
-
-            'Interleave samples
-            With sampleData
-                For i As Integer = 0 To sampleCount - 1
-                    For j As Integer = 0 To 1
-                        .Add(samples(i, j))
-                    Next
+        'Interleave samples
+        With sampleData
+            For sampIdx As Integer = 0 To sampleCount - 1
+                For spkIdx As Integer = 0 To 1
+                    .Add(samples(sampIdx, spkIdx))
                 Next
-            End With
+            Next
+        End With
 
     End Sub
 

@@ -5,8 +5,8 @@
 Public Class SSG
 
 #Region "Constants"
-    Public Const fNumBitCount As Integer = 12
-    Public Const fNumMax As Integer = (1 << fNumBitCount) - 1
+    Public Const FNUM_BITS As Integer = 12
+    Public Const FNUM_MAX As Integer = (1 << FNUM_BITS) - 1
 #End Region
 
 #Region "Shared Methods"
@@ -103,25 +103,65 @@ Public Class SSG
 
 #End Region
 
-#Region "Classes"
+#Region "Classes and Structures"
     Public Class SSGRegisters
-        Public FNum(2) As UInteger
         Public NoiseFNum As UInteger
         Public IOEnabled(1) As Boolean      'Active-low signal
-        Public NoiseEn(2) As Boolean        'Active-low signal
-        Public ToneEn(2) As Boolean         'Active-low signal
-        Public EnvMode(2) As Boolean        'Active-high signal
-        Public Level(2) As Byte
-        Public EnvFNum As UInteger
-        Public EnvCnt As Boolean
-        Public EnvAtt As Boolean
-        Public EnvAlt As Boolean
-        Public EnvHld As Boolean
+        Public Envelope As SSGEnvelope
+
         Public IOData(1) As Byte
 
         Public ReadOnly chip As Chip
         Sub New(ByRef chip As Chip)
             Me.chip = chip
+        End Sub
+
+    End Class
+
+    Public Structure SSGEnvelope
+        Public FNum As UInteger
+        Public Cnt As Boolean
+        Public Att As Boolean
+        Public Alt As Boolean
+        Public Hld As Boolean
+    End Structure
+
+    Public Class SSGChannel
+        Public Enabled As Boolean       'Active-low signal
+        Public NoiseEnabled As Boolean  'Active-low signal
+        Public EnvEnabled As Boolean    'Active-high signal
+
+        Public FNum As UInteger
+        Public Level As UInteger
+
+        Public Counter As UInteger
+        Public Polarity As Integer
+        Public Output As Single
+
+        Public ReadOnly Property Index As Integer
+        Public ReadOnly Property Chip As Chip
+        Public Sub New(index As Integer, ByRef chip As Chip)
+            Me.Index = index
+            Me.Chip = chip
+
+            Enabled = False
+            NoiseEnabled = False
+            EnvEnabled = False
+
+            FNum = 0
+            Level = &HF
+
+            Counter = 0
+            Polarity = 1
+            Output = 0
+        End Sub
+
+        Public Function Advance() As Boolean
+            Return True
+        End Function
+
+        Public Sub CalculateOutput()
+
         End Sub
 
     End Class
@@ -161,13 +201,30 @@ Public Class SSG
             End Set
         End Property
 
+        Protected _Channel As SSGChannel()
+        Public Property Channel As SSGChannel()
+            Get
+                Return _Channel
+            End Get
+            Protected Set(value As SSGChannel())
+                _Channel = value
+            End Set
+        End Property
+
 #Region "Methods"
         Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
+            'Instantiate registers
             Registers = New SSGRegisters(Me)
+
+            'Instantiate channels
+            ReDim Channel(ToneChannelCount - 1)
+            For chIdx As Integer = 0 To ToneChannelCount - 1
+                Channel(chIdx) = New SSGChannel(chIdx, Me)
+            Next
         End Sub
 
         Public Overrides Function Advance() As Boolean
@@ -191,97 +248,121 @@ Public Class SSG
         Public Overridable Function Write(addr As RegAddr, value As UInteger) As Boolean
             Static IsPrevFNumWriteHi(2) As Boolean
 
-            With _Registers
-                Select Case addr
-                    Case RegAddr.FNumALo, RegAddr.FNumBLo, RegAddr.FNumCLo
-                        Dim idx As Integer =
-                            addr \ 2
-                        .FNum(idx) =
-                            (.FNum(idx) And &B_111100000000) Or value
-                        RaiseEvent FNumLoChanged(Me, idx, value, .FNum(idx))
-                        If Not IsPrevFNumWriteHi(idx) Then
-                            RaiseEvent FNumChanged(Me, idx, .FNum(idx))
-                        End If
-                        IsPrevFNumWriteHi(idx) = False
-                    Case RegAddr.FNumAHi, RegAddr.FNumBHi, RegAddr.FNumCHi
-                        Dim idx As Integer =
-                            (addr - 1) \ 2
-                        value =
-                            value And RegDataMask.FNumHi
-                        .FNum(idx) =
-                            (.FNum(idx) And &B_000011111111) Or (value << 8)
-                        RaiseEvent FNumHiChanged(Me, idx, value, .FNum(idx))
-                        RaiseEvent FNumChanged(Me, idx, .FNum(idx))
-                        IsPrevFNumWriteHi(idx) = True
-                    Case RegAddr.NoiseFNum
+            Select Case addr
+                Case RegAddr.FNumALo, RegAddr.FNumBLo, RegAddr.FNumCLo
+                    Dim chIdx As Integer =
+                        addr \ 2
+                    Dim ch As SSGChannel =
+                        Channel(chIdx)
+                    With ch
+                        .FNum = (.FNum And &B_111100000000) Or value
+                        RaiseEvent FNumLoChanged(ch, value)
+                    End With
+                    If Not IsPrevFNumWriteHi(chIdx) Then
+                        RaiseEvent FNumChanged(ch)
+                    End If
+                    IsPrevFNumWriteHi(chIdx) = False
+                Case RegAddr.FNumAHi, RegAddr.FNumBHi, RegAddr.FNumCHi
+                    Dim chIdx As Integer =
+                        (addr - 1) \ 2
+                    value =
+                        value And RegDataMask.FNumHi
+                    Dim ch As SSGChannel =
+                        Channel(chIdx)
+                    With Channel(chIdx)
+                        .FNum = (.FNum And &B_000011111111) Or (value << 8)
+                    End With
+                    RaiseEvent FNumHiChanged(ch, value)
+                    RaiseEvent FNumChanged(ch)
+                    IsPrevFNumWriteHi(chIdx) = True
+                Case RegAddr.NoiseFNum
+                    With Registers
                         .NoiseFNum = (value And RegDataMask.FNumNoise)
-                        RaiseEvent NoiseFNumChanged(Me, .NoiseFNum)
-                    Case RegAddr.IO_Noise_Tone_Ctrl
-                        Dim io As Byte =
-                            value And RegDataMask.IOCtrl
-                        For i As Integer = 0 To 1
-                            .IOEnabled(i) = (io >> i) = 0
+                    End With
+                    RaiseEvent NoiseFNumChanged(Me)
+                Case RegAddr.IO_Noise_Tone_Ctrl
+                    Dim io As Byte =
+                        value And RegDataMask.IOCtrl
+                    With Registers
+                        For ioIdx As Integer = 0 To 1
+                            .IOEnabled(ioIdx) = (io >> ioIdx) = 0
                         Next
-                        Dim noise As Byte =
-                            value And RegDataMask.NoiseCtrl
-                        For i As Integer = 0 To 2
-                            .NoiseEn(i) = (noise >> i) = 0
-                        Next
-                        Dim tone As Byte =
-                            value And RegDataMask.ToneCtrl
-                        For i As Integer = 0 To 2
-                            .ToneEn(i) = (tone >> i) = 0
-                        Next
-                        RaiseEvent IONoiseToneCtrlChanged(Me, .IOEnabled, .NoiseEn, .ToneEn)
-                    Case RegAddr.Mode_LevelA, RegAddr.Mode_LevelB, RegAddr.Mode_LevelC
-                        Dim idx As Integer =
-                            addr And 3
-                        .EnvMode(idx) = (value And RegDataMask.EnvMode) <> 0
-                        .Level(idx) = value And RegDataMask.Level
-                        RaiseEvent ModeLevelChanged(Me, idx, .EnvMode(idx), .Level(idx))
-                    Case RegAddr.EnvFNumLo
-                        .EnvFNum =
-                            (.EnvFNum And &H_FF00) Or value
-                        RaiseEvent EnvFNumLoChanged(Me, value, .EnvFNum)
-                    Case RegAddr.EnvFNumHi
-                        .EnvFNum =
-                            (.EnvFNum And &H_00FF) Or (value << 8)
-                        RaiseEvent EnvFNumHiChanged(Me, value, .EnvFNum)
-                    Case RegAddr.EnvShape
-                        .EnvCnt = (value And RegDataMask.Cont) <> 0
-                        .EnvAtt = (value And RegDataMask.Att) <> 0
-                        .EnvAlt = (value And RegDataMask.Alt) <> 0
-                        .EnvHld = (value And RegDataMask.Hold) <> 0
-                        RaiseEvent EnvShapeChanged(Me, .EnvCnt, .EnvAtt, .EnvAlt, .EnvHld)
-                    Case RegAddr.IOAData
+                    End With
+                    Dim noise As Byte =
+                        value And RegDataMask.NoiseCtrl
+                    For chIdx As Integer = 0 To 2
+                        Channel(chIdx).NoiseEnabled = (noise >> chIdx) = 0
+                    Next
+                    Dim tone As Byte =
+                        value And RegDataMask.ToneCtrl
+                    For chIdx As Integer = 0 To 2
+                        Channel(chIdx).Enabled = (tone >> chIdx) = 0
+                    Next
+                    RaiseEvent IONoiseToneCtrlChanged(Me)
+                Case RegAddr.Mode_LevelA, RegAddr.Mode_LevelB, RegAddr.Mode_LevelC
+                    Dim chIdx As Integer =
+                        addr And 3
+                    Dim ch As SSGChannel =
+                        Channel(chIdx)
+                    With ch
+                        .EnvEnabled = (value And RegDataMask.EnvMode) <> 0
+                        .Level = value And RegDataMask.Level
+                    End With
+                    RaiseEvent ModeLevelChanged(ch)
+                Case RegAddr.EnvFNumLo
+                    With Registers.Envelope
+                        .FNum = (.FNum And &H_FF00) Or value
+                    End With
+                    RaiseEvent EnvFNumLoChanged(Me, value)
+                Case RegAddr.EnvFNumHi
+                    With Registers.Envelope
+                        .FNum = (.FNum And &H_00FF) Or (value << 8)
+                    End With
+                    RaiseEvent EnvFNumHiChanged(Me, value)
+                Case RegAddr.EnvShape
+                    With Registers.Envelope
+                        .Cnt = (value And RegDataMask.Cont) <> 0
+                        .Att = (value And RegDataMask.Att) <> 0
+                        .Alt = (value And RegDataMask.Alt) <> 0
+                        .Hld = (value And RegDataMask.Hold) <> 0
+                    End With
+                    RaiseEvent EnvShapeChanged(Me)
+                Case RegAddr.IOAData
+                    With Registers
                         .IOData(0) = value
-                        RaiseEvent IOADataChanged(Me, .IOData(0))
-                    Case RegAddr.IOBData
+                    End With
+                    RaiseEvent IOADataChanged(Me)
+                Case RegAddr.IOBData
+                    With Registers
                         .IOData(1) = value
-                        RaiseEvent IOBDataChanged(Me, .IOData(1))
-                    Case Else
-                        Return False
-                End Select
-            End With
+                    End With
+                    RaiseEvent IOBDataChanged(Me)
+                Case Else
+                    Return False
+            End Select
 
             Return True
         End Function
+
+        Protected Overrides Sub CalculateOutput()
+            Throw New NotImplementedException()
+        End Sub
 
 #End Region
 
 #Region "Events"
 
-        Public Event FNumLoChanged(chip As Chip, chIdx As Integer, fnumLo As UInteger, fnum As UInteger)
-        Public Event FNumHiChanged(chip As Chip, chIdx As Integer, fnumHi As UInteger, fnum As UInteger)
-        Public Event FNumChanged(chip As Chip, chIdx As Integer, fnum As UInteger)
-        Public Event NoiseFNumChanged(chip As Chip, fnum As UInteger)
-        Public Event IONoiseToneCtrlChanged(chip As Chip, ioEn As Boolean(), noiseEn As Boolean(), toneEn As Boolean())
-        Public Event ModeLevelChanged(chip As Chip, chIdx As Integer, mode As Boolean, level As UInteger)
-        Public Event EnvFNumLoChanged(chip As Chip, fnumLo As UInteger, period As UInteger)
-        Public Event EnvFNumHiChanged(chip As Chip, fnumHi As UInteger, period As UInteger)
-        Public Event EnvShapeChanged(chip As Chip, cnt As Boolean, att As Boolean, alt As Boolean, hld As Boolean)
-        Public Event IOADataChanged(chip As Chip, data As UInteger)
-        Public Event IOBDataChanged(chip As Chip, data As UInteger)
+        Public Event FNumLoChanged(ByRef ch As SSGChannel, fnumLo As UInteger)
+        Public Event FNumHiChanged(ByRef ch As SSGChannel, fnumHi As UInteger)
+        Public Event FNumChanged(ByRef ch As SSGChannel)
+        Public Event NoiseFNumChanged(ByRef chip As Chip)
+        Public Event IONoiseToneCtrlChanged(ByRef chip As Chip)
+        Public Event ModeLevelChanged(ByRef ch As SSGChannel)
+        Public Event EnvFNumLoChanged(ByRef chip As Chip, fnumLo As UInteger)
+        Public Event EnvFNumHiChanged(ByRef chip As Chip, fnumHi As UInteger)
+        Public Event EnvShapeChanged(ByRef chip As Chip)
+        Public Event IOADataChanged(ByRef chip As Chip)
+        Public Event IOBDataChanged(ByRef chip As Chip)
 
 #End Region
 

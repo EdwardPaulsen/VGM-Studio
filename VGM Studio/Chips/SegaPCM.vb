@@ -9,11 +9,12 @@ Public Class SegaPCM
 #Region "Constants"
 
     'Current address is 16.8 fixed-point decimal
-    Private Const WHOLE_BITS As UInteger = 16
-    Private Const FRACT_BITS As UInteger = 8
-    Private Const TOTAL_BITS As UInteger = WHOLE_BITS + FRACT_BITS
+    Private Const ADDR_BITS_WHOLE As UInteger = 16
+    Private Const ADDR_BITS_FRACT As UInteger = 8
+    Private Const ADDR_BITS As UInteger = ADDR_BITS_WHOLE + ADDR_BITS_FRACT
 
-    Public Const ADDR_INC_MAX As UInteger = (1 << FRACT_BITS) - 1
+    Public Const ADDR_INC_MAX As UInteger = (1 << ADDR_BITS_FRACT) - 1
+    Public Const ADDR_MAX As UInteger = (1 << ADDR_BITS) - 1
 
 #End Region
 
@@ -83,7 +84,6 @@ Public Class SegaPCM
 #Region "Classes and Structures"
 
     Public Class Channel
-
         Public Bank As UInteger
 
         Public LoopAddrLo As UInteger
@@ -122,7 +122,7 @@ Public Class SegaPCM
 
         Public ReadOnly Index As Integer
         Public ReadOnly Chip As Chip
-        Sub New(index As Integer, ByRef chip As Chip) 'bankShift As BankShiftValue, bankMask As BankMaskValue)
+        Sub New(index As Integer, ByRef chip As Chip)
             Me.Index = index
             Me.Chip = chip
             ReDim Vol(1)
@@ -134,16 +134,12 @@ Public Class SegaPCM
                 Exit Sub
             End If
 
-            Const maxValue As UInteger =
-                16777215 '((1 << 24) - 1)
-
-            Addr = (Addr + AddrInc) And maxValue
+            Addr = (Addr + AddrInc) And ADDR_MAX
 
             If (Addr >> 8) >= EndAddr Then
                 Addr = (LoopAddrHi << 16) Or (LoopAddrLo << 8)
                 Enabled = Looped
             End If
-
         End Sub
 
         Public Sub CalculateOutput()
@@ -314,16 +310,6 @@ Public Class SegaPCM
         Public ReadOnly Property BankMask As BankMaskValue
         Public ReadOnly Property Channel As Channel()
 
-        Protected _Output(1) As Single
-        Public Property Output As Single()
-            Get
-                Return _Output
-            End Get
-            Protected Set(value As Single())
-                _Output = value
-            End Set
-        End Property
-
         ''' <summary>
         ''' Creates a new instance of a SegaPCM chip
         ''' </summary>
@@ -334,7 +320,7 @@ Public Class SegaPCM
         Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, spcmInterface As UInteger, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 15625)
             MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
             _BankShift = spcmInterface And &HF
             Select Case BankShift
@@ -399,7 +385,7 @@ Public Class SegaPCM
             Dim chIdx As Integer =
                  (addrLo >> 3) And &HF
             Dim reg As RegAddr =
-                 addrLo And &H87 '((addrLo And &H80) >> 4) + (addrLo And 7)
+                 addrLo And &H87
 
             Dim ch As Channel =
                 Channel(chIdx)
@@ -445,7 +431,7 @@ Public Class SegaPCM
 
         End Sub
 
-        Private Sub CalculateOutput()
+        Protected Overrides Sub CalculateOutput()
             Output = {0, 0}
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
@@ -457,52 +443,7 @@ Public Class SegaPCM
             Next
         End Sub
 
-        Public Sub GenerateSamples(ByRef samples As Single(,))
-            'Figure out how many raw samples to generate
-            'based on the number of output samples requested
-            'and the ratio of internal clocks to external clocks
-
-            Dim outLen As Integer = samples.GetUpperBound(0) + 1
-            Static rawLen As Double = 0
-            rawLen += outLen * IntClocksPerExtClock
-
-            Dim rawLenWhole As Integer = Math.Floor(rawLen)
-            rawLen -= rawLenWhole
-
-            If rawLenWhole = 0 Then
-                Exit Sub
-            End If
-
-            Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
-
-            For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
-                CalculateOutput()
-                For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
-                    rawsamples(sampIdx, spkIdx) = Output(spkIdx)
-                Next
-                Advance()
-            Next
-
-            Dim upsample As Boolean =
-                rawLen < outLen
-
-            Static prevsample As Single() = {0, 0}
-
-            If upsample Then
-                'Resample before applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-
-                'Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevsample, FilterAlpha)
-            Else
-                'Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(rawsamples, prevsample, FilterAlpha)
-
-                'Resample after applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-            End If
-
-        End Sub
+#Region "Events"
 
         Public Event VolLChanged(ByRef ch As Channel)
         Public Event VolRChanged(ByRef ch As Channel)
@@ -514,6 +455,8 @@ Public Class SegaPCM
         Public Event StartAddrHiChanged(ByRef ch As Channel)
         Public Event MuteLoopBankChanged(ByRef ch As Channel)
         Public Event EndAddrReached(ByRef ch As Channel)
+
+#End Region
 
     End Class
 

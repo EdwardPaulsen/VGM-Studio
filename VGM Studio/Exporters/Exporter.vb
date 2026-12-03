@@ -924,60 +924,89 @@ Public MustInherit Class Exporter
     Protected ReadOnly SSGChString As String() =
 {"A", "B", "C"}
 
-    Protected Overridable Sub SSG_FNumLoChanged(chip As SSG.Chip, chIdx As Integer, fnumLo As UInteger, fnum As UInteger) Handles YM2149Chip.FNumLoChanged
-        Dim fnote As Single =
-            SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-        Dim note As New Note(fnote)
-        Details = $"SSG Ch {SSGChString(chIdx)}: FNum Lo = {fnumLo}; FNum = {fnum}; ({fnote:0.000} Hz, {note.ToString})"
+    Protected Overridable Sub SSG_FNumLoChanged(ByRef ch As SSG.SSGChannel, fnumLo As UInteger) Handles YM2149Chip.FNumLoChanged
+        With ch
+            Dim fnote As Single =
+                SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+            Dim note As New Note(fnote)
+            Details = $"SSG Ch {SSGChString(.Index)}: FNum Lo = {fnumLo}; FNum = { .FNum}; ({fnote:0.000} Hz, {note.ToString})"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_FNumHiChanged(chip As SSG.Chip, chIdx As Integer, fnumHi As UInteger, fnum As UInteger) Handles YM2149Chip.FNumHiChanged
-        Dim fnote As Single =
-            SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-        Dim note As New Note(fnote)
-        Details = $"SSG Ch {SSGChString(chIdx)}: FNum Hi = {fnumHi}; FNum = {fnum}; ({fnote:0.000} Hz, {note.ToString})"
+    Protected Overridable Sub SSG_FNumHiChanged(ByRef ch As SSG.SSGChannel, fnumHi As UInteger) Handles YM2149Chip.FNumHiChanged
+        With ch
+            Dim fnote As Single =
+                SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+            Dim note As New Note(fnote)
+            Details = $"SSG Ch {SSGChString(.Index)}: FNum Hi = {fnumHi}; FNum = { .FNum}; ({fnote:0.000} Hz, {note.ToString})"
+        End With
     End Sub
-    Protected Overridable Sub SSG_FNumChanged(chip As SSG.Chip, chIdx As Integer, fnum As UInteger) Handles YM2149Chip.FNumChanged
+    Protected Overridable Sub SSG_FNumChanged(ByRef ch As SSG.SSGChannel) Handles YM2149Chip.FNumChanged
 
     End Sub
 
-    Protected Overridable Sub SSG_NoiseFNumChanged(chip As SSG.Chip, fnum As UInteger) Handles YM2149Chip.NoiseFNumChanged
-        Dim hz As Single =
-            SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-        Details = $"SSG Noise FNum = {fnum} ({hz}) Hz"
+    Protected Overridable Sub SSG_NoiseFNumChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.NoiseFNumChanged
+        With chip
+            Dim hz As Single =
+                SSG.GetFNote(.Registers.NoiseFNum, .IntSampleClockFreq)
+            Details = $"SSG Noise FNum = { .Registers.NoiseFNum} ({hz}) Hz"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_IONoiseToneCtrlChanged(chip As SSG.Chip, ioEn() As Boolean, noiseEn() As Boolean, toneEn() As Boolean) Handles YM2149Chip.IONoiseToneCtrlChanged
-        'TODO: Rewrite this to use loops
-        Details = $"SSG Ctrl: I/O A {If(ioEn(0), "ON", "OFF")}; I/O B {If(ioEn(1), "ON", "OFF")}; Noise A {If(noiseEn(0), "ON", "OFF")}; Noise B {If(noiseEn(1), "ON", "OFF")}; Noise C {If(noiseEn(2), "ON", "OFF")}; Tone A {If(toneEn(0), "ON", "OFF")}; Tone B {If(toneEn(1), "ON", "OFF")}; Tone C {If(toneEn(2), "ON", "OFF")}; "
+    Protected Overridable Sub SSG_IONoiseToneCtrlChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.IONoiseToneCtrlChanged
+        Details = $"SSG Ctrl: "
+        With chip.Registers
+            For ioIdx As Integer = 0 To 1
+                Details &= $"IO {If(ioIdx = 0, "A", "B")} {If(.IOEnabled(ioIdx), "ON", "OFF")}; "
+            Next
+        End With
+        For chIdx As Integer = 0 To 2
+            Dim ch As SSG.SSGChannel =
+                chip.Channel(chIdx)
+            With ch
+                Details &= $"Ch {chIdx + 1} {If(.Enabled, "ON", "OFF")}, Noise {If(.NoiseEnabled, "ON", "OFF")} "
+            End With
+        Next
     End Sub
 
-    Protected Overridable Sub SSG_ModeLevelChanged(chip As SSG.Chip, chIdx As Integer, mode As Boolean, level As UInteger) Handles YM2149Chip.ModeLevelChanged
-        Details = $"SSG Ch {SSGChString(chIdx)}: Env Mode = {If(mode, "EG", "Fixed")}; Level = {level}"
+    Protected Overridable Sub SSG_ModeLevelChanged(ByRef ch As SSG.SSGChannel) Handles YM2149Chip.ModeLevelChanged
+        With ch
+            Details = $"SSG Ch {SSGChString(.Index)}: Envelope {If(.EnvEnabled, "ON", "OFF")}; Level = { .Level}"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_EnvFNumLoChanged(chip As SSG.Chip, periodLo As UInteger, period As UInteger) Handles YM2149Chip.EnvFNumLoChanged
-        Dim hz As Single =
-            SSG.GetEnvHz(period, chip.IntSampleClockFreq)
-        Details = $"SSG Env FNum Hi = {periodLo}; Period = {period} ({hz} Hz)"
+    Protected Overridable Sub SSG_EnvFNumLoChanged(ByRef chip As SSG.Chip, fnumLo As UInteger) Handles YM2149Chip.EnvFNumLoChanged
+        With chip.Registers
+            Dim hz As Single =
+                SSG.GetEnvHz(.NoiseFNum, chip.IntSampleClockFreq)
+            Details = $"SSG Env FNum Lo = {fnumLo}; Period = { .NoiseFNum} ({hz} Hz)"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_EnvFNumHiChanged(chip As SSG.Chip, periodHi As UInteger, period As UInteger) Handles YM2149Chip.EnvFNumHiChanged
-        Dim hz As Single =
-            SSG.GetEnvHz(period, chip.IntSampleClockFreq)
-        Details = $"SSG Env FNum Hi = {periodHi}; Period = {period} ({hz} Hz)"
+    Protected Overridable Sub SSG_EnvFNumHiChanged(ByRef chip As SSG.Chip, fnumHi As UInteger) Handles YM2149Chip.EnvFNumHiChanged
+        With chip.Registers
+            Dim hz As Single =
+                SSG.GetEnvHz(.NoiseFNum, chip.IntSampleClockFreq)
+            Details = $"SSG Env FNum Hi = {fnumHi}; Period = { .NoiseFNum} ({hz} Hz)"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_EnvShapeChanged(chip As SSG.Chip, cnt As Boolean, att As Boolean, alt As Boolean, hld As Boolean) Handles YM2149Chip.EnvShapeChanged
-        Details = $"SSG Env Shape = {If(cnt, "Cnt", "")}{If(att, ", Att", "")}{If(alt, ", Alt", "")}{If(hld, ", Hld", "")}"
+    Protected Overridable Sub SSG_EnvShapeChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.EnvShapeChanged
+        With chip.Registers.Envelope
+            Details = $"SSG Env Shape = {If(.Cnt, "Cnt", "")}{If(.Att, ", Att", "")}{If(.Alt, ", Alt", "")}{If(.Hld, ", Hld", "")}"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_IOADataChanged(chip As SSG.Chip, data As UInteger) Handles YM2149Chip.IOADataChanged
-        Details = $"SSG I/O A Data = 0x{data:X2}"
+    Protected Overridable Sub SSG_IOADataChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.IOADataChanged
+        With chip.Registers
+            Details = $"SSG I/O A Data = 0x{ .IOData(0):X2}"
+        End With
     End Sub
 
-    Protected Overridable Sub SSG_IOBDataChanged(chip As SSG.Chip, data As UInteger) Handles YM2149Chip.IOBDataChanged
-        Details = $"SSG I/O B Data = 0x{data:X2}"
+    Protected Overridable Sub SSG_IOBDataChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.IOBDataChanged
+        With chip.Registers
+            Details = $"SSG I/O B Data = 0x{ .IOData(1):X2}"
+        End With
     End Sub
 
 #End Region

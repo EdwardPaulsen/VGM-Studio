@@ -863,7 +863,7 @@ Public Class OPN
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
             'Instantiate registers
             Registers = New OPNRegisters(Me)
@@ -1115,6 +1115,10 @@ Public Class OPN
 
             Return True
         End Function
+
+        Protected Overrides Sub CalculateOutput()
+            Throw New NotImplementedException()
+        End Sub
 
 #End Region
 

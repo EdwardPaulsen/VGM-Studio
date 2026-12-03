@@ -86,8 +86,8 @@
         Return (a * Math.Pow(t, 3)) + (b * Math.Pow(t, 2)) + (c * t) + d
     End Function
 
-    Shared Function CubicHermite6PoleResample(samples As Double(), n As Integer, x As Integer)
+    'Shared Function CubicHermite6PoleResample(samples As Double(), n As Integer, x As Integer)
 
-    End Function
+    'End Function
 
 End Class

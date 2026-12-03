@@ -325,7 +325,7 @@ Public Class OPLL
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
             'Instantiate registers
             Registers = New OPLLRegisters(Me)
@@ -472,6 +472,10 @@ Public Class OPLL
 
         End Function
 
+        Protected Overrides Sub CalculateOutput()
+            Throw New NotImplementedException()
+        End Sub
+
 #End Region
 
 #Region "Events"
@@ -517,6 +521,7 @@ Public Class YM2413
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
         End Sub
+
     End Class
 
 End Class

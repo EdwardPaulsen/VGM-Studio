@@ -8,9 +8,6 @@
 Public Class PSG
 
 #Region "Constants"
-    ' Divider for sample clock (fsam)
-    Public Const Sample_Clock_Divider As UInteger = 16
-
     Public Const fNumBitCount As UInteger = 10
     Public Const fNumMax As UInteger = (1 << fNumBitCount) - 1
 
@@ -194,7 +191,7 @@ Public Class PSG
 
         Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
-                Return Sample_Clock_Divider
+                Return 16
             End Get
         End Property
 
@@ -210,6 +207,10 @@ Public Class PSG
         End Property
 
         Protected _Registers As PSGRegisters
+        ''' <summary>
+        ''' Global registers common to all PSG chips.
+        ''' </summary>
+        ''' <returns>An <c>SSGRegisters</c> structure.</returns>
         Public Property Registers As PSGRegisters
             Get
                 Return _Registers
@@ -229,22 +230,12 @@ Public Class PSG
             End Set
         End Property
 
-        Protected _Output(1) As Double
-        Public Property Output As Double()
-            Get
-                Return _Output
-            End Get
-            Protected Set(value As Double())
-                _Output = value
-            End Set
-        End Property
-
 #Region "Methods"
 
         Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional mask As UShort = &H8000, Optional tap As UShort = &H9, Optional width As UInteger = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 3390)
             MyBase.New(masterClockFreq, extSampleClockFreq, True, resample, filter, cutoff)
 
-            InitializeFrequencies()
+            Initialize()
 
             'Instantiate registers
             Registers = New PSGRegisters(Me, mask, tap, width)
@@ -254,7 +245,6 @@ Public Class PSG
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx) = New PSGChannel(chIdx, Me)
             Next
-
         End Sub
 
         Public Overrides Function Advance() As Boolean
@@ -264,64 +254,6 @@ Public Class PSG
                 ch.Advance()
             Next
             Return True
-
-            'For spkIdx As Integer = 0 To 1
-            '    Output(spkIdx) = 0
-            'Next
-
-            'For chIdx As Integer = 0 To 3
-            '    Dim ch As PSGChannel =
-            '        Channel(chIdx)
-            '    With ch
-            '        If .FNum <= 1 Then
-            '            .Output = 1
-            '        Else
-            '            .Counter -= 1
-            '            If .Counter <= 0 Then
-            '                .Polarity = - .Polarity
-            '                If chIdx = ChValue.Noise Then
-            '                    'Shift noise output once every full period
-            '                    If .Polarity = 1 Then
-            '                        With Registers
-            '                            Dim FB As UShort
-            '                            Select Case .NoiseFB
-            '                                Case NoiseFB.Periodic
-            '                                    FB = .Shift And 1
-            '                                Case NoiseFB.White
-            '                                    FB = Parity(.Shift And .TapBits)
-            '                            End Select
-            '                            ch.Output = .Shift And 1
-            '                            .Shift >>= 1
-            '                            .Shift = .Shift Or (FB << (.ShiftWidth - 1))
-            '                        End With
-            '                    End If
-            '                Else
-            '                    .Output = .Polarity
-            '                End If
-
-            '                'Reset counter
-            '                If chIdx = ChValue.Noise AndAlso Registers.NoiseRate = NoiseRate.Tone3 Then
-            '                    .Counter += Channel(ChValue.Tone3).FNum
-            '                Else
-            '                    .Counter += .FNum
-            '                End If
-
-            '            End If
-            '        End If
-            '    End With
-
-            '    'Accumulate output
-            '    For spkIdx As Integer = 0 To 1
-            '        With ch
-            '            If LROutput(chIdx, spkIdx) Then
-            '                Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
-            '            End If
-            '        End With
-            '    Next
-
-            'Next
-
-            'Return True
         End Function
 
         Public Overrides Function Reset() As Boolean
@@ -409,7 +341,7 @@ Public Class PSG
 
 #End Region
 
-        Public Sub CalculateOutput()
+        Protected Overrides Sub CalculateOutput()
             Output = {0, 0}
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
@@ -422,52 +354,6 @@ Public Class PSG
                 End With
             Next
         End Sub
-
-        Public Sub GenerateSamples(ByRef samples As Single(,))
-            'Figure out how many raw samples to generate
-            'based on the number of output samples requested
-            'and the ratio of internal clocks to external clocks
-
-            Dim outLen As Integer = samples.GetUpperBound(0) + 1
-            Static rawLen As Double = 0
-            rawLen += outLen * IntClocksPerExtClock
-
-            Dim rawLenWhole As Integer = Math.Floor(rawLen)
-            rawLen -= rawLenWhole
-
-            If rawLenWhole = 0 Then
-                Exit Sub
-            End If
-
-            Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
-
-            For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
-                CalculateOutput()
-                For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
-                    rawsamples(sampIdx, spkIdx) = Output(spkIdx)
-                Next
-                Advance()
-            Next
-
-            Dim upsample As Boolean =
-                rawLen < outLen
-
-            Static prevsample As Single() = {0, 0}
-
-            If upsample Then
-                'Resample before applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-                'Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevsample, FilterAlpha)
-            Else
-                'Low pass filter
-                Resampler.ApplyFirstOrderIIRLowPassFilter(rawsamples, prevsample, FilterAlpha)
-                'Resample after applying low pass filter
-                Resampler.ApplyCubicResample(rawsamples, samples)
-            End If
-
-        End Sub
-
 
 #Region "Events"
 
@@ -498,6 +384,7 @@ Public Class SN76489
         Sub New(masterClockFreq As Integer, extSampleClockFreq As Integer, Optional mask As UShort = &H8000, Optional tap As Short = &H9, Optional width As Byte = 16, Optional flags As Byte = 0, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 27120)
             MyBase.New(masterClockFreq, extSampleClockFreq, mask, tap, width, flags, resample, filter, cutoff)
         End Sub
+
     End Class
 
 End Class

@@ -108,8 +108,6 @@ Public MustInherit Class SoundChip
         End Set
     End Property
 
-    Public MustOverride ReadOnly Property SpeakerCount As UInteger
-
     Protected _HighQuality As Boolean
     ''' <summary>
     ''' Generate highest quality output, ignoring limitations of original chip. 
@@ -175,6 +173,20 @@ Public MustInherit Class SoundChip
     Protected FilterAlpha As Double
     Protected FilterAlpha_i As Double
 
+    Public MustOverride ReadOnly Property SpeakerCount As UInteger
+
+    Protected PrevOutput As Single()
+
+    Protected _Output As Single()
+    Public Property Output As Single()
+        Get
+            Return _Output
+        End Get
+        Protected Set(value As Single())
+            _Output = value
+        End Set
+    End Property
+
 #End Region
 
 #Region "Methods"
@@ -188,7 +200,7 @@ Public MustInherit Class SoundChip
     ''' <param name="resample">Resample the output to match the external sample frequency.</param>
     ''' <param name="filter">Use a low-pass filter on the output.</param>
     ''' <param name="cutoff">The cutoff frequency for the low-pass filter (Nyquist frequency is default).</param>
-    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <c>InitializeFrequencies</c>.</remarks>
+    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <c>Initialize</c>.</remarks>
     Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 0)
         With Me
             .MasterClockFreq = masterClockFreq
@@ -208,7 +220,7 @@ Public MustInherit Class SoundChip
     ''' Initializes frequencies, the resampler, and the low-pass filter
     ''' </summary>
     ''' <remarks>Call this in the constructor of derived classes immediately after <c>Me.New</c>.</remarks>
-    Protected Sub InitializeFrequencies()
+    Protected Sub Initialize()
         IntSampleClockFreq = MasterClockFreq / SampleClockDivider
         IntClocksPerExtClock = IntSampleClockFreq / ExtSampleClockFreq
 
@@ -219,6 +231,13 @@ Public MustInherit Class SoundChip
         If Filter Then
             InitializeFilter()
         End If
+
+        ReDim PrevOutput(SpeakerCount - 1)
+        ReDim Output(SpeakerCount - 1)
+        For spkIdx = 0 To Output.GetUpperBound(0)
+            PrevOutput(spkIdx) = 0
+            Output(spkIdx) = 0
+        Next
     End Sub
 
     ''' <summary>
@@ -230,8 +249,8 @@ Public MustInherit Class SoundChip
 
         ResampleRatio = ExtSampleClockFreq / IntSampleClockFreq
 
-        ReDim PrevSample(1)
-        ReDim Sample(1)
+        ReDim PrevSample(SpeakerCount - 1)
+        ReDim Sample(SpeakerCount - 1)
     End Sub
 
     ''' <summary>
@@ -243,6 +262,57 @@ Public MustInherit Class SoundChip
 
     Public MustOverride Function Advance() As Boolean
     Public MustOverride Function Reset() As Boolean
+
+    Public Sub GenerateSamples(ByRef samples As Single(,))
+        'Calculate how many raw samples to generate
+        Dim outLen As Integer = samples.GetUpperBound(0) + 1
+        'Store the raw sample length and keep the remainder between calls
+        Static rawLen As Double = 0
+        rawLen += outLen * IntClocksPerExtClock
+
+        Dim rawLenWhole As Integer = Math.Floor(rawLen)
+        rawLen -= rawLenWhole
+
+        'Do nothing if between raw samples
+        If rawLenWhole = 0 Then
+            Exit Sub
+        End If
+
+        'Generate raw samples
+        Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
+        For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
+            CalculateOutput()
+            For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
+                If Output(spkIdx) <> 0 Then
+                    Dim foo As Integer = 0
+                End If
+                rawsamples(sampIdx, spkIdx) = Output(spkIdx)
+            Next
+            Advance()
+        Next
+
+        'Resample and/or filter the raw samples
+        'TODO: Make this optional so that raw samples can be retrieved
+        Dim upsample As Boolean =
+            rawLen < outLen
+
+        Static prevsample As Single() = {0, 0}
+
+        If upsample Then
+            'Resample before applying low pass filter
+            Resampler.ApplyCubicResample(rawsamples, samples)
+            'Low pass filter
+            Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevsample, FilterAlpha)
+        Else
+            'Low pass filter
+            Resampler.ApplyFirstOrderIIRLowPassFilter(rawsamples, prevsample, FilterAlpha)
+            'Resample after applying low pass filter
+            Resampler.ApplyCubicResample(rawsamples, samples)
+        End If
+
+    End Sub
+
+    Protected MustOverride Sub CalculateOutput()
 
 #End Region
 
