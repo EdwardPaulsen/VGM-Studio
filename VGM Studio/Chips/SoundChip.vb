@@ -279,14 +279,15 @@ Public MustInherit Class SoundChip
         End If
 
         'Generate raw samples
-        Dim rawsamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
-        For sampIdx As Integer = 0 To rawsamples.GetUpperBound(0)
+        Dim rawSamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
+        For smpIdx As Integer = 0 To rawSamples.GetUpperBound(0)
             CalculateOutput()
-            For spkIdx As Integer = 0 To rawsamples.GetUpperBound(1)
+            For spkIdx As Integer = 0 To rawSamples.GetUpperBound(1)
+                'This is a debug check to see if the output is non-zero. That is usually a sign that the chip is working correctly.
                 If Output(spkIdx) <> 0 Then
-                    Dim foo As Integer = 0
+                    Dim foo As Single = Output(spkIdx)
                 End If
-                rawsamples(sampIdx, spkIdx) = Output(spkIdx)
+                rawSamples(smpIdx, spkIdx) = Output(spkIdx)
             Next
             Advance()
         Next
@@ -296,18 +297,18 @@ Public MustInherit Class SoundChip
         Dim upsample As Boolean =
             rawLen < outLen
 
-        Static prevsample As Single() = {0, 0}
+        Static prevSample As Single() = {0, 0}
 
         If upsample Then
             'Resample before applying low pass filter
-            Resampler.ApplyCubicResample(rawsamples, samples)
+            Resampler.ApplyCubicResample(rawSamples, samples)
             'Low pass filter
-            Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevsample, FilterAlpha)
+            Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevSample, FilterAlpha)
         Else
             'Low pass filter
-            Resampler.ApplyFirstOrderIIRLowPassFilter(rawsamples, prevsample, FilterAlpha)
+            Resampler.ApplyFirstOrderIIRLowPassFilter(rawSamples, prevSample, FilterAlpha)
             'Resample after applying low pass filter
-            Resampler.ApplyCubicResample(rawsamples, samples)
+            Resampler.ApplyCubicResample(rawSamples, samples)
         End If
 
     End Sub

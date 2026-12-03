@@ -10,7 +10,7 @@ Public Class SSG
 #End Region
 
 #Region "Shared Methods"
-    Shared Function GetFNote(fnum As Integer, sampleClockFreq As Single) As Single
+    Shared Function GetFNote(fnum As UInteger, sampleClockFreq As Single) As Single
         If fnum = 0 Then
             Return 0
         Else
@@ -18,15 +18,20 @@ Public Class SSG
         End If
     End Function
 
-    Shared Function GetEnvHz(fnum As Integer, sampleClockFreq As Single) As Single
+    Shared Function GetEnvHz(fnum As UInteger, sampleClockFreq As Single) As Single
         If fnum = 0 Then
             Return 0
         Else
             Return sampleClockFreq / (16 * fnum)
         End If
     End Function
-    Shared Function GetNormLevel(level As Integer) As Single
-        Return NormLevels(level * 2)
+    Shared Function GetNormLevel(level As UInteger) As Single
+        Dim idx As Integer =
+            Math.Clamp(level, 0, 15)
+        If level <> 0 Then
+            idx = (idx * 2) + 1
+        End If
+        Return NormLevels(idx)
     End Function
 
 #End Region
@@ -95,10 +100,14 @@ Public Class SSG
 
     Public Shared ReadOnly NormLevels As Single() =
     {
-        0, 0.0055, 0.006625, 0.00775, 0.00925, 0.011, 0.013125, 0.015625,
-        0.018625, 0.022125, 0.02625, 0.03125, 0.037125, 0.04425, 0.0525, 0.0625,
-        0.074375, 0.088375, 0.105125, 0.125, 0.148625, 0.17675, 0.21025, 0.25,
-        0.29725, 0.3535, 0.4205, 0.5, 0.594625, 0.707125, 0.840875, 1.0
+        0.000000, 0.003387, 0.004789, 0.006773,
+        0.009578, 0.013545, 0.019156, 0.027091,
+        0.038312, 0.054181, 0.076623, 0.108362,
+        0.153247, 0.216724, 0.306494, 0.433449,
+        0.515, 0.612988, 0.669, 0.728345,
+        0.793, 0.865475, 0.905, 0.946,
+        0.96, 0.975, 0.981, 0.988,
+        0.991, 0.995, 0.9975, 1.0
     }
 
 #End Region
@@ -135,7 +144,7 @@ Public Class SSG
         Public Level As UInteger
 
         Public Counter As UInteger
-        Public Polarity As Integer
+        Public FlipFlop As Integer
         Public Output As Single
 
         Public ReadOnly Property Index As Integer
@@ -149,19 +158,27 @@ Public Class SSG
             EnvEnabled = False
 
             FNum = 0
-            Level = &HF
+            Level = 0
 
             Counter = 0
-            Polarity = 1
+            FlipFlop = 0
             Output = 0
         End Sub
 
         Public Function Advance() As Boolean
+            If FNum > 1 Then
+                Counter += 1
+                If Counter >= FNum Then
+                    FlipFlop = FlipFlop Xor 1
+                    'Reset counter
+                    Counter -= FNum
+                End If
+            End If
             Return True
         End Function
 
         Public Sub CalculateOutput()
-
+            Output = FlipFlop * GetNormLevel(Level)
         End Sub
 
     End Class
@@ -172,7 +189,7 @@ Public Class SSG
 
         Public Overrides ReadOnly Property SampleClockDivider As UInteger
             Get
-                Return 16
+                Return 8 '16
             End Get
         End Property
 
@@ -212,7 +229,7 @@ Public Class SSG
         End Property
 
 #Region "Methods"
-        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 5894.6)
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 27120)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
 
             Initialize()
@@ -228,7 +245,13 @@ Public Class SSG
         End Sub
 
         Public Overrides Function Advance() As Boolean
-            Return False
+            'Advance the tone channels
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(chIdx).Advance()
+            Next
+            'TODO: Add code to advance the envelope generator
+            'TODO: Add code to advance the noise generator
+            Return True
         End Function
 
         Public Overrides Function Reset() As Boolean
@@ -345,7 +368,20 @@ Public Class SSG
         End Function
 
         Protected Overrides Sub CalculateOutput()
-            Throw New NotImplementedException()
+            Output = {0, 0}
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                With Channel(chIdx)
+                    .CalculateOutput()
+
+                    If .Output <> 0 Then
+                        Dim foo As Integer = .Output
+                    End If
+
+                    For spkIdx As Integer = 0 To 1
+                        Output(spkIdx) += .Output * 0.25
+                    Next
+                End With
+            Next
         End Sub
 
 #End Region

@@ -144,6 +144,11 @@ Class VGMVoicesPage
         End If
     End Sub
 
+    Private Sub SegaPCMVoiceSpeedComboBox_SelectionChanged(sender As Object, e As SelectionChangedEventArgs) Handles SegaPCMVoiceSpeedComboBox.SelectionChanged
+        ViewModel.SegaPCMVoiceAddrInc = ViewModel.SegaPCMVoice.AddrIncs(SegaPCMVoiceSpeedComboBox.SelectedIndex)
+    End Sub
+
+
     Private Sub YM2612PCMPlayButton_Click(sender As Object, e As RoutedEventArgs) Handles YM2612PCMPlayButton.Click
         'Get and convert PCM data
         Dim voice As YM2612.PCMVoice =

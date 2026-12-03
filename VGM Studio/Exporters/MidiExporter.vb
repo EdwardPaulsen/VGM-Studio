@@ -1531,7 +1531,6 @@ Public Class MidiExporter
                                 Dim midiCh As Channel =
                                     track.Channel(midiChIdx)
 
-                                midiCh.StopNote(.Index)
                                 midiCh.PlayNote(New Note(perc, 0), vel, .Index)
 
                             End If
@@ -1568,7 +1567,7 @@ Public Class MidiExporter
                 If TypeOf (voi) Is MelodicMidiVoice Then
                     Dim mv As MelodicMidiVoice =
                         PCMVoiceDict(key)
-                    Dim noteIndex As Integer = 0
+                    Dim noteIdx As Integer = 0
                     For Each note As Note In mv.Note
                         Dim trkIdx As Byte =
                             .Index
@@ -1579,21 +1578,20 @@ Public Class MidiExporter
                         Dim midiCh As Channel =
                             track.Channel(midiChIdx)
 
-                        midiCh.StopNote(noteIndex)
-                        noteIndex += 1
+                        midiCh.StopNote(noteIdx)
+                        noteIdx += 1
                     Next
 
                 ElseIf TypeOf (voi) Is PercussiveMidiVoice Then
-                    Dim trkIdx As Byte =
-                        .Index
                     Dim track As Track =
                         PercussionTrack
                     Dim midiChIdx As Integer =
                         9
                     Dim midiCh As Channel =
                         track.Channel(midiChIdx)
-
-                    midiCh.StopNote(.Index)
+                    Dim noteIdx As Byte =
+                        .Index
+                    midiCh.StopNote(noteIdx)
 
                 End If
 
@@ -1609,6 +1607,38 @@ Public Class MidiExporter
         _PCMVoiceDict = New Dictionary(Of Integer, MidiVoice)
 
         With PCMVoiceDict
+            '*** Space Harrier
+            'PERCUSSION
+            .Add(&H800044, New PercussiveMidiVoice(Percussion.BassDrum1))
+            .Add(&H860044, New PercussiveMidiVoice(Percussion.ClosedHiHat))
+            .Add(&H8B0050, New PercussiveMidiVoice(Percussion.AcousticSnare))
+            .Add(&H940044, New PercussiveMidiVoice(Percussion.HighTom))
+            .Add(&H9C0044, New PercussiveMidiVoice(Percussion.HiMidTom))
+            .Add(&HA40044, New PercussiveMidiVoice(Percussion.LowTom))
+
+            'BASS GUITAR
+            .Add(&HAC001E, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.C2, 0)}))
+            .Add(&HAC0021, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.D2, 0)}))
+            .Add(&HAC0025, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.E2, 0)}))
+            .Add(&HAC0028, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.F2, 0)}))
+            .Add(&HAC002C, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.G2, 0)}))
+            .Add(&HAC002F, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.A2, 0)}))
+            .Add(&HAC0032, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.A2, 0)}))
+            .Add(&HAC0035, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.Asharp2, 0)}))
+            .Add(&HAC0038, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.B2, 0)}))
+            .Add(&HAC003C, New MelodicMidiVoice(ProgramValue.ElectricBassFinger, {New Note(NoteNumber.C3, 0)}))
+
+            .Add(&HBC0028, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.Asharp2, 0)}))
+            .Add(&HBC002A, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.B2, 0)}))
+
+            .Add(&HB4002A, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.C3, 0)}))
+            .Add(&HB4002F, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.E3, 0)}))
+            .Add(&HB40032, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.F3, 0)}))
+            .Add(&HB40038, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.G3, 0)}))
+            .Add(&HB4003C, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.Gsharp3, 0)}))
+            .Add(&HB4003F, New MelodicMidiVoice(ProgramValue.ElectricBassPick, {New Note(NoteNumber.A3, 0)}))
+
+
             '*** After Burner II
             'PERCUSSION
             .Add(&H70, New PercussiveMidiVoice(Percussion.BassDrum1))

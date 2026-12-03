@@ -177,7 +177,7 @@ Public Class PSG
                         Output = Chip.Registers.Shift And 1
                     End If
                 Else
-                    Output = Polarity
+                    Output = Polarity * AttenOutput(Atten)
                 End If
 
             End If
@@ -248,10 +248,8 @@ Public Class PSG
         End Sub
 
         Public Overrides Function Advance() As Boolean
-            For chIdx As Integer = 0 To 3
-                Dim ch As PSGChannel =
-                    Channel(chIdx)
-                ch.Advance()
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(chIdx).Advance()
             Next
             Return True
         End Function
@@ -348,7 +346,7 @@ Public Class PSG
                     .CalculateOutput()
                     For spkIdx As Integer = 0 To 1
                         If LROutput(chIdx, spkIdx) Then
-                            Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
+                            Output(spkIdx) += .Output * 0.25
                         End If
                     Next
                 End With

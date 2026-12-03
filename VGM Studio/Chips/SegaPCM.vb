@@ -348,7 +348,7 @@ Public Class SegaPCM
 
         Public Overrides Function Advance() As Boolean
             'Advance all channels
-            For chIdx As Integer = 0 To Channel.Length - 1
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Dim ch As Channel =
                     Channel(chIdx)
                 With ch

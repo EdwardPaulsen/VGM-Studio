@@ -1392,10 +1392,10 @@ Public Class VGM
         Public Property IsDualAY8910 As Boolean
         Public Property AY8910Type As AYTypeValue
         Public Enum AYTypeValue As Byte
-            <Description("AY-8910")> AY8910 = &H0
-            <Description("AY-8912")> AY8912 = &H1
-            <Description("AY-8913")> AY8913 = &H2
-            <Description("AY-8930")> AY8930 = &H3
+            <Description("AY-3-8910")> AY8910 = &H0
+            <Description("AY-3-8912")> AY8912 = &H1
+            <Description("AY-3-8913")> AY8913 = &H2
+            <Description("AY-3-8930")> AY8930 = &H3
             YM2149 = &H10
             YM3439 = &H11
             YMZ284 = &H12

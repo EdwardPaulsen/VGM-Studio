@@ -413,9 +413,7 @@ Public Class RF5C
             End If
 
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
-                With Channel(chIdx)
-                    .Advance()
-                End With
+                Channel(chIdx).Advance()
             Next
 
             Return True

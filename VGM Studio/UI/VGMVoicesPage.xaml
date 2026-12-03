@@ -43,7 +43,7 @@
                         <StackPanel Orientation="Horizontal">
                             <StackPanel Orientation="Vertical">
                                 <Label Content="Index" Margin="10,0,0,0"/>
-                                <ComboBox x:Name="YM2612PCMVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=YM2612PCMVoice}" ItemStringFormat="{}{0:X8}"></ComboBox>
+                                <ComboBox x:Name="YM2612PCMVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=YM2612PCMVoice}" ItemStringFormat="{}{0:00}"></ComboBox>
                             </StackPanel>
                             <StackPanel Orientation="Vertical">
                                 <Label Margin="10,0,0,0" Content="Speed"></Label>
@@ -64,7 +64,7 @@
                         <StackPanel Orientation="Horizontal">
                             <StackPanel Orientation="Vertical">
                                 <Label Content="Index" Margin="10,0,0,0"/>
-                                <ComboBox x:Name="RF5CVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=RF5CVoice}" ItemStringFormat="{}{0:000}"></ComboBox>
+                                <ComboBox x:Name="RF5CVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=RF5CVoice}" ItemStringFormat="{}{0:00}"></ComboBox>
                             </StackPanel>
                             <StackPanel Orientation="Vertical">
                                 <Label Content="Speed" Margin="10,0,0,0"></Label>
@@ -84,7 +84,7 @@
                         <StackPanel Orientation="Horizontal">
                             <StackPanel Orientation="Vertical">
                                 <Label Content="Index" Margin="10,0,0,0"></Label>
-                                <ComboBox x:Name="SegaPCMVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=SegaPCMVoice}" ItemStringFormat="{}{0:X8}"></ComboBox>
+                                <ComboBox x:Name="SegaPCMVoiceComboBox" Margin="10,0,0,0" Width="Auto" DisplayMemberPath ="Key" SelectedValuePath="Value" SelectedValue="{Binding Path=SegaPCMVoice}" ItemStringFormat="{}{0:00}"></ComboBox>
                             </StackPanel>
                             <StackPanel Orientation="Vertical">
                                 <Label Content="Speed" Margin="10,0,0,0"></Label>
@@ -95,6 +95,7 @@
                                 <Label Content="{Binding Path=SegaPCMVoice.StartAddr, Mode=OneWay}" ContentStringFormat="Start=0x{0:X8}" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
                                 <Label Content="{Binding Path=SegaPCMVoice.LoopAddr, Mode=OneWay}" ContentStringFormat="Loop=0x{0:X8}" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
                                 <Label Content="{Binding Path=SegaPCMVoice.EndAddr, Mode=OneWay}" ContentStringFormat="End=0x{0:X8}" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
+                                <Label Content="{Binding Path=SegaPCMVoiceAddrInc, Mode=OneWay}" ContentStringFormat="AddrInc=0x{0:X2}" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
