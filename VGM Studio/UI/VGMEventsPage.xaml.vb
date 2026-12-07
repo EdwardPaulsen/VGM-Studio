@@ -721,7 +721,7 @@ Public Class EventsPageViewModel
 
                                    Dim progVal As Integer = 0
                                    Dim progMax As Integer = cmdList.Count
-                                   Dim progInc As Integer = progMax \ 100
+                                   Dim progInc As Integer = (progMax \ 100) + 1
                                    Dim progPct As Integer = 0
 
                                    Progress.Report(0)

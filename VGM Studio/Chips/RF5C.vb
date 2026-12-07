@@ -233,7 +233,7 @@ Public Class RF5C
 
         Sub New(index As Long, ByRef chip As Chip, startAddr As UInteger, loopAddr As UInteger, ByRef pcmData As Byte())
             _Index = index
-            _MasterClockFreq = chip.MasterClockFreq
+            _MasterClockFreq = chip.InputClockFreq
             _ChipType = chip.ChipType
 
             _StartAddr = startAddr << 8
@@ -357,6 +357,12 @@ Public Class RF5C
 
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property InputClockDivider As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 2
@@ -407,7 +413,7 @@ Public Class RF5C
 
         End Sub
 
-        Public Overrides Function Advance() As Boolean
+        Public Overrides Function Advance(cycles As ULong) As Boolean
             If Not Enabled Then
                 Return False
             End If

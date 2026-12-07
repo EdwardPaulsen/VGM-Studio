@@ -802,20 +802,43 @@ Public Class VGM
     Public Const VGM_Samples_Per_Hour As Long = VGM_Samples_Per_Minute * 60
     Public Const VGM_Samples_Per_Day As Long = VGM_Samples_Per_Hour * 24
 
+    Const Clock_Mask As UInteger = &H3FFFFFFFUI
+    Const Dual_Chip_Mask As UInteger = &H40000000UI
+    Const Bit_31_Mask As UInteger = &H80000000UI
+
 #End Region
 
 #Region "Enums"
 
+    ''' <summary>
+    ''' VGM file versions.
+    ''' </summary>
+    Public Enum VGMVersion As Integer
+        <Description("v1.00")> v1_00 = &H100
+        <Description("v1.01")> v1_01 = &H101
+        <Description("v1.10")> v1_10 = &H110
+        <Description("v1.50")> v1_50 = &H150
+        <Description("v1.51")> v1_51 = &H151
+        <Description("v1.60")> v1_60 = &H160
+        <Description("v1.61")> v1_61 = &H161
+        <Description("v1.70")> v1_70 = &H170
+        <Description("v1.71")> v1_71 = &H171
+        <Description("v1.72")> v1_72 = &H172
+    End Enum
+
+
+    ''' <summary>
+    ''' Command types for VGM 1.72.
+    ''' </summary>
     Public Enum CommandType As Byte
-        'Supports up to v1.70
         Mikey = &H40
 
         GG_Stereo = &H4F        'has dual chip support
-        PSG = &H50              '"
+        SN76489 = &H50              '"
 
         'Dual chip support for PSG (see Dual Chip Support #1)
         GG_Stereo_2 = &H3F
-        PSG_2 = &H30
+        SN76489_2 = &H30
 
         YM2413 = &H51           'has dual chip support
         YM2612_Port_0 = &H52    '"
@@ -911,11 +934,11 @@ Public Class VGM
         MSM6258 = &HB7          '"
         MSM6295 = &HB8          '"
         HuC6280 = &HB9          '"
-        K051649_K052539 = &HBA  '"
+        K053260 = &HBA          '"
         Pokey = &HBB            '"
         WonderSwan_8Bit = &HBC  '"
         SAA1099 = &HBD          '"
-        ES5506_8Bit = &HBE      '"
+        ES5505_ES5506_8Bit = &HBE      '"
         GA20 = &HBF             '"
 
         SegaPCM = &HC0          'has dual chip support
@@ -930,23 +953,31 @@ Public Class VGM
 
         YMF278B = &HD0          'has dual chip support
         YMF271 = &HD1           '"
-        SCC1 = &HD2
+        K051649_K052539 = &HD2
         K054539 = &HD3          'has dual chip support
         C140 = &HD4             '"
         ES5503 = &HD5           '"
-        ES5506_16Bit = &HD6     '"
+        ES5505_ES5506_16Bit = &HD6     '"
 
         Seek_to_Data_Offset = &HE0
 
         C352 = &HE1             'has dual chip support
     End Enum
 
+    ''' <summary>
+    ''' Data block types for VGM 1.72.
+    ''' </summary>
     Public Enum DataBlockType As Byte
-        'Supports up to v1.70
         YM2612_PCM_Data = &H0
         RF5C68_PCM_Data = &H1
         RF5C164_PCM_Data = &H2
         PWM_PCM_Data = &H3
+
+        MSM6258_PCM_Data = &H4
+        HuC6280_PCM_Data = &H5
+        SCSP_PCM_Data = &H6
+        NES_APU_PCM_Data = &H7
+        Mikey_PCM_Data = &H8
 
         YM2612_Compressed_PCM_Data = &H40
         RF5C68_Compressed_PCM_Data = &H41
@@ -970,12 +1001,559 @@ Public Class VGM
         K053260_ROM_Data = &H8E
         QSound_ROM_Data = &H8F
 
+        ES5505_ES5506_ROM_Data = &H90
+        X1010_ROM_Data = &H91
+        C352_ROM_Data = &H92
+        GA20_ROM_Data = &H93
+
         RF5C68_RAM_Write = &HC0
         RF5C164_RAM_Write = &HC1
         NESAPU_RAM_Write = &HC2
+
+        SCSP_RAM_Write = &HE0
+        ES5503_RAM_Write = &HE1
+    End Enum
+
+    ''' <summary>
+    ''' Chip types for VGM 1.72.
+    ''' </summary>
+    Public Enum ChipType As Byte
+        Mikey = &H40
+        GG_Stereo = &H4F        'has dual chip support
+        SN76489 = &H50              '"
+
+        YM2413 = &H51           'has dual chip support
+        YM2612 = &H52           '"
+        YM2151 = &H54           '"
+        YM2203 = &H55           '"
+        YM2608 = &H56           '"
+        YM2610 = &H58           '"
+        YM3812 = &H5A           '"
+        YM3526 = &H5B           '"
+        Y8950 = &H5C            '"
+        YMZ280B = &H5D          '"
+        YMF262 = &H5E           '"
+
+        AY8910 = &HA0           'has dual chip support
+
+        RF5C68_8bit = &HB0
+        RF5C164_8bit = &HB1
+        PWM = &HB2
+        GameBoy_DMG = &HB3      'has dual chip support
+        NES_APU = &HB4          '"
+        MultiPCM = &HB5         '"
+        uPD7759 = &HB6          '"
+        MSM6258 = &HB7          '"
+        MSM6295 = &HB8          '"
+        HuC6280 = &HB9          '"
+        K053260 = &HBA          '"
+        Pokey = &HBB            '"
+        WonderSwan_8Bit = &HBC  '"
+        SAA1099 = &HBD          '"
+        ES5505_ES5506_8Bit = &HBE      '"
+        GA20 = &HBF             '"
+
+        SegaPCM = &HC0          'has dual chip support
+        RF5C68_16bit = &HC1
+        RF5C164_16bit = &HC2
+        QSound = &HC4           'has dual chip support
+        SCSP = &HC6             '"
+        WonderSwan_16Bit = &HC7 '"
+        VSU = &HC8              '"
+        X1010 = &HC9            '"
+
+        YMF278B = &HD0          'has dual chip support
+        YMF271 = &HD1           '"
+        K051649_K052539 = &HD2
+        K054539 = &HD3          'has dual chip support
+        C140 = &HD4             '"
+        ES5503 = &HD5           '"
+        ES5505_ES5506_16Bit = &HD6     '"
+
+        C352 = &HE1             'has dual chip support
+    End Enum
+
+    Public Enum SN76489FeedbackValue As Short
+        <Description("SN76489 or SN76496")> SN76489_or_SN76496 = &H9
+        SN76489AN = &H3
+        <Description("Default")> DefaultValue = SN76489_or_SN76496
+    End Enum
+    Public Enum SN76489ShiftRegisterWidthValue As Byte
+        <Description("SN76489 or SN76496")> SN76489_or_SN76496 = 16
+        SN76489AN = 15
+        DefaultValue = SN76489_or_SN76496
+    End Enum
+    <Flags> Public Enum SN76489FlagValue As Byte
+        <Description("Freq 0 Is 0x400")> Freq0Is0x400 = 1
+        <Description("Output Negate Flag")> OutputNegateFlag = 2
+        <Description("Stereo OFF")> StereoOff = 4
+        <Description("Divide Clock by 8 OFF")> DivClockBy8Off = 8
+        <Description("Default")> DefaultValue = 0
+    End Enum
+
+    Public Enum AYTypeValue As Byte
+        <Description("AY-3-8910")> AY8910 = &H0
+        <Description("AY-3-8912")> AY8912 = &H1
+        <Description("AY-3-8913")> AY8913 = &H2
+        <Description("AY-3-8930")> AY8930 = &H3
+        YM2149 = &H10
+        YM3439 = &H11
+        YMZ284 = &H12
+        YMZ294 = &H13
+    End Enum
+
+    <Flags> Public Enum AYFlagValue As Byte
+        <Description("Legacy Output")> LegacyOutput = 1
+        <Description("Single Output")> SingleOutput = 2
+        <Description("Discrete Output")> DiscreteOutput = 4
+        <Description("Raw Output")> RawOutput = 8
+        <Description("YMxxxx Pin 26 (Clock Divider) Low")> YMxxxxPin26Low = 16
+    End Enum
+
+    <Flags> Public Enum MSMFlagValue As Byte
+        <Description("Clock Divider Lo Bit")> ClockDividerLoBit = 1
+        <Description("Clock Divider Hi Bit")> ClockDividerHiBit = 2
+        <Description("ADPCM 3 or 4 Bit Select")> ADPCM3or4BitSelect = 4
+        <Description("Output 10 or 12 Bit")> Output10or12bit = 8
+    End Enum
+
+    <Flags> Public Enum K0FlagValue As Byte
+        <Description("Reverse Stereo")> ReverseStereo = 1
+        <Description("Disable Reverb")> DisableReverb = 2
+        <Description("Update at Key On")> UpdateAtKeyOn = 4
+    End Enum
+
+    Public Enum C140TypeValue As Byte
+        <Description("Namco System 2")> NamcoSystem2 = 0
+        <Description("Namco System 21a")> NamcoSystem21a = 1
+        <Description("Namco System 21b")> NamcoSystem21b = 2
+        <Description("Namco NA 1 or 2")> NamcoNA1or2 = 3
     End Enum
 
 #End Region
+
+    Public Class ChipInfo
+        Private _ChipType As ChipType
+        Public Property Type As ChipType
+            Get
+                Return _ChipType
+            End Get
+            Private Set
+                _ChipType = Value
+            End Set
+        End Property
+
+        Private _Clock As ULong
+        Public Property Clock As ULong
+            Get
+                Return _Clock And Clock_Mask
+            End Get
+            Private Set
+                _Clock = Value
+            End Set
+        End Property
+
+        Private _IsDual As Boolean
+        Public Property IsDual As Boolean
+            Get
+                Return _IsDual
+            End Get
+            Private Set
+                _IsDual = Value
+            End Set
+        End Property
+
+        Public Overridable ReadOnly Property Description As String
+            Get
+                Return $"{If(IsDual, "Dual ", "")}{Type.GetDescription} @ { Clock} Hz"
+            End Get
+        End Property
+
+        Sub New(chipType As ChipType, clock As UInteger)
+            With Me
+                .Type = chipType
+                .Clock = clock And Clock_Mask
+            End With
+            IsDual = (clock And Dual_Chip_Mask) <> 0
+        End Sub
+    End Class
+
+    Public Class SN76489Info
+        Inherits ChipInfo
+
+        Private _IsT6W28 As Boolean
+        Public Property IsT6W28 As Boolean
+            Get
+                Return _IsT6W28
+            End Get
+            Private Set
+                _IsT6W28 = Value
+            End Set
+        End Property
+
+        Private _Feedback As SN76489FeedbackValue
+        Public Property Feedback As SN76489FeedbackValue
+            Get
+                Return _Feedback
+            End Get
+            Private Set
+                _Feedback = Value
+            End Set
+        End Property
+
+        Private _ShiftRegisterWidth As SN76489ShiftRegisterWidthValue
+        Public Property ShiftRegisterWidth As SN76489ShiftRegisterWidthValue
+            Get
+                Return _ShiftRegisterWidth
+            End Get
+            Private Set
+                _ShiftRegisterWidth = Value
+            End Set
+        End Property
+
+        Private _Flags As SN76489FlagValue
+        Public Property Flags As SN76489FlagValue
+            Get
+                Return _Flags
+            End Get
+            Private Set
+                _Flags = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", feedback {Feedback.GetDescription}, shift register width {ShiftRegisterWidth.GetDescription}, flags {Flags.GetDescription}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, feedback As SN76489FeedbackValue, shiftRegisterWidth As SN76489ShiftRegisterWidthValue, flags As SN76489FlagValue)
+            MyBase.New(ChipType.SN76489, clock)
+            IsT6W28 = (clock And Bit_31_Mask) <> 0
+            With Me
+                .Feedback = feedback
+                .ShiftRegisterWidth = shiftRegisterWidth
+                .Flags = flags
+            End With
+        End Sub
+
+    End Class
+
+    Public Class SegaPCMInfo
+        Inherits ChipInfo
+
+        Private _InterfaceRegister As UInteger
+        Public Property InterfaceRegister As UInteger
+            Get
+                Return _InterfaceRegister
+            End Get
+            Private Set
+                _InterfaceRegister = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Dim bankShift As Integer = InterfaceRegister And &HF
+                Dim bankMask As Integer = (SegaPCM.BankMaskValue.Mask70 Or ((InterfaceRegister >> 16) And &HFC))
+                Return MyBase.Description & $", bank shift {bankShift}, bank mask 0x{bankMask:X2}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, interfaceRegister As UInteger)
+            MyBase.New(ChipType.SegaPCM, clock)
+            Me.InterfaceRegister = interfaceRegister
+        End Sub
+    End Class
+
+    Public Class YM2610Info
+        Inherits ChipInfo
+
+        Private _IsYM2610B As Boolean
+        Public Property IsYM2610B As Boolean
+            Get
+                Return _IsYM2610B
+            End Get
+            Private Set(value As Boolean)
+                _IsYM2610B = value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                If IsYM2610B Then
+                    Return MyBase.Description.Replace("YM2610", "YM2610B")
+                Else
+                    Return MyBase.Description
+                End If
+            End Get
+        End Property
+
+        Sub New(clock As UInteger)
+            MyBase.New(ChipType.YM2610, clock)
+            IsYM2610B = clock And Bit_31_Mask
+        End Sub
+
+    End Class
+
+    Public Class AY8910Info
+        Inherits ChipInfo
+
+        Private _AYType As AYTypeValue
+        Public Property AYType As AYTypeValue
+            Get
+                Return _AYType
+            End Get
+            Private Set
+                _AYType = Value
+            End Set
+        End Property
+
+        Private _AYFlags As AYFlagValue
+        Public Property AYFlags As AYFlagValue
+            Get
+                Return _AYFlags
+            End Get
+            Private Set
+                _AYFlags = Value
+            End Set
+        End Property
+
+        Private _YM2203Flags As AYFlagValue
+        Public Property YM2203Flags As AYFlagValue
+            Get
+                Return _YM2203Flags
+            End Get
+            Private Set
+                _YM2203Flags = Value
+            End Set
+        End Property
+
+        Private _YM2608Flags As AYFlagValue
+        Public Property YM2608Flags As AYFlagValue
+            Get
+                Return _YM2608Flags
+            End Get
+            Private Set
+                _YM2608Flags = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", type = {AYType.GetDescription}, flags = {AYFlags.GetDescription}, YM2203 flags = {YM2203Flags.GetDescription}, YM2608 flags = {YM2608Flags.GetDescription}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, ayType As AYTypeValue, ayFlags As AYFlagValue, ym2203Flags As AYFlagValue, ym2608Flags As AYTypeValue)
+            MyBase.New(ChipType.AY8910, clock)
+            With Me
+                .AYType = ayType
+                .AYFlags = ayFlags
+                .YM2203Flags = ym2203Flags
+                .YM2608Flags = ym2608Flags
+            End With
+        End Sub
+
+    End Class
+
+    Public Class MSM6258Info
+        Inherits ChipInfo
+
+        Private _Flags As MSMFlagValue
+        Public Property Flags As MSMFlagValue
+            Get
+                Return _Flags
+            End Get
+            Private Set
+
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", flags = {Flags.GetDescription}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, flags As MSMFlagValue)
+            MyBase.New(ChipType.MSM6258, clock)
+            Me.Flags = flags
+        End Sub
+
+    End Class
+
+    Public Class K051649Info
+        Inherits ChipInfo
+
+        Private _IsK052539 As Boolean
+        Public Property IsK052539 As Boolean
+            Get
+                Return _IsK052539
+            End Get
+            Private Set
+                _IsK052539 = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                If IsK052539 Then
+                    Return MyBase.Description.Replace("K051649", "K052539")
+                Else
+                    Return MyBase.Description
+                End If
+            End Get
+        End Property
+
+        Sub New(clock As UInteger)
+            MyBase.New(ChipType.K051649_K052539, clock)
+            IsK052539 = (clock And Bit_31_Mask) <> 0
+        End Sub
+
+    End Class
+
+    Public Class K054539Info
+        Inherits ChipInfo
+
+        Private _Flags As K0FlagValue
+        Public Property Flags As K0FlagValue
+            Get
+                Return _Flags
+            End Get
+            Private Set
+                _Flags = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", flags = {Flags.GetDescription}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, flags As K0FlagValue)
+            MyBase.New(ChipType.K054539, clock)
+            Me.Flags = flags
+        End Sub
+
+    End Class
+
+    Public Class C140Info
+        Inherits ChipInfo
+
+        Private _C140Type As C140TypeValue
+        Public Property C140Type As C140TypeValue
+            Get
+                Return _C140Type
+            End Get
+            Private Set
+                _C140Type = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", type = { C140Type.GetDescription}"
+            End Get
+        End Property
+
+        Sub New(clock As UInteger, c140Type As C140TypeValue)
+            MyBase.New(ChipType.C140, clock)
+            Me.C140Type = c140Type
+        End Sub
+
+    End Class
+
+    Public MustInherit Class ES550xInfo
+        Inherits ChipInfo
+
+        Private _OutputChannels As Byte
+        Public Property OutputChannels As Byte
+            Get
+                Return _OutputChannels
+            End Get
+            Private Set
+                _OutputChannels = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", {OutputChannels} output channel{If(OutputChannels > 1, "s", "")}"
+            End Get
+        End Property
+
+        Sub New(chipType As ChipType, clock As UInteger, outputChannels As Byte)
+            MyBase.New(chipType, clock)
+            Me.OutputChannels = outputChannels
+        End Sub
+    End Class
+
+    Public Class ES5503Info
+        Inherits ES550xInfo
+
+        Sub New(clock As ULong, outputChannels As Byte)
+            MyBase.New(ChipType.ES5503, clock, outputChannels)
+        End Sub
+    End Class
+
+    Public Class ES5505Info
+        Inherits ES550xInfo
+
+        Private _IsES5506 As Boolean
+        Public Property IsES5506 As Boolean
+            Get
+                Return _IsES5506
+            End Get
+            Private Set
+                _IsES5506 = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                If IsES5506 Then
+                    Return MyBase.Description.Replace("ES5505", "ES5506")
+                Else
+                    Return MyBase.Description
+                End If
+            End Get
+        End Property
+
+        Sub New(clock As ULong, outputChannels As Byte)
+            MyBase.New(ChipType.ES5505_ES5506_8Bit, clock, outputChannels)
+            IsES5506 = (clock And Bit_31_Mask) <> 0
+        End Sub
+
+    End Class
+
+    Public Class C352Info
+        Inherits ChipInfo
+
+        Private _ClockDivider As Byte
+        Public Property ClockDivider As Byte
+            Get
+                Return _ClockDivider
+            End Get
+            Private Set
+                _ClockDivider = Value
+            End Set
+        End Property
+
+        Public Overrides ReadOnly Property Description As String
+            Get
+                Return MyBase.Description & $", clock divider = {ClockDivider}"
+            End Get
+        End Property
+
+        Sub New(clock As ULong, clockDivider As Byte)
+            MyBase.New(ChipType.C352, clock)
+            Me.ClockDivider = clockDivider
+        End Sub
+
+    End Class
+
 
 #Region "Commands"
     Public MustInherit Class Command
@@ -1048,7 +1626,7 @@ Public Class VGM
                 '    $" (Chip {ChipIndex + 1})"
                 Dim returnStr As String
                 Select Case CommandType
-                    Case CommandType.GG_Stereo, CommandType.PSG
+                    Case CommandType.GG_Stereo, CommandType.SN76489
                         returnStr = $"Write 0x{Value(0):X2}"
 
                     Case CommandType.YM2413 To CommandType.YMF262_Port_1, CommandType.AY8910 To CommandType.GA20
@@ -1063,7 +1641,7 @@ Public Class VGM
                     Case CommandType.QSound
                         returnStr = $"Write 0x{Value(0):X2}{Value(1):X2} to addr 0x{Value(2):X2}"
 
-                    Case CommandType.YMF278B To CommandType.SCC1
+                    Case CommandType.YMF278B To CommandType.K051649_K052539
                         returnStr = $"Write 0x{Value(2):X2} to port {Value(0)} addr 0x{Value(1):X2}"
 
                     Case CommandType.K054539, CommandType.C140
@@ -1281,16 +1859,6 @@ Public Class VGM
 
         Public Property EOFOffset As Integer
 
-        Public Enum VGMVersion As Integer
-            <Description("v1.00")> v1_00 = &H100
-            <Description("v1.01")> v1_01 = &H101
-            <Description("v1.10")> v1_10 = &H110
-            <Description("v1.50")> v1_50 = &H150
-            <Description("v1.51")> v1_51 = &H151
-            <Description("v1.60")> v1_60 = &H160
-            <Description("v1.61")> v1_61 = &H161
-            <Description("v1.70")> v1_70 = &H170
-        End Enum
         Public Property Version As VGMVersion
 
         Public ReadOnly Property VersionMajor As String
@@ -1305,7 +1873,7 @@ Public Class VGM
             End Get
         End Property
 
-        Public Const MaxSupportedVersion As VGMVersion = VGMVersion.v1_70
+        Public Const MaxSupportedVersion As VGMVersion = VGMVersion.v1_72
 
         Public ReadOnly Property IsVersionSupported As Boolean
             Get
@@ -1317,155 +1885,24 @@ Public Class VGM
             End Get
         End Property
 
-        Const Clock_Mask As UInteger =
-            &H3FFFFFFFUI
-        Const Dual_Chip_Mask As UInteger =
-            &H40000000UI
-        Const Bit_31_Mask As UInteger =
-            &H80000000UI
-        Public Property SN76489Clock As UInteger
-        Public Property IsDualSN76489 As Boolean
-        Public Property YM2413Clock As UInteger
-        Public Property IsDualYM2413 As Boolean
+        Private _Chips As New Dictionary(Of ChipType, ChipInfo)
+        Public Property Chips As Dictionary(Of ChipType, ChipInfo)
+            Get
+                Return _Chips
+            End Get
+            Private Set
+                _Chips = Value
+            End Set
+        End Property
+
         Public Property GD3Offset As UInteger
         Public Property TotalSamples As UInteger
         Public Property LoopOffset As UInteger
         Public Property LoopSamples As UInteger
         Public Property Rate As UInteger
-
-        Public Enum SN76489FeedbackValue As Short
-            <Description("SN76489 or SN76496")> SN76489_or_SN76496 = &H9
-            SN76489AN = &H3
-            <Description("Default")> DefaultValue = SN76489_or_SN76496
-        End Enum
-        Public Property SN76489Feedback As SN76489FeedbackValue
-
-        Public Enum SN76489ShiftRegisterWidthValue As Byte
-            <Description("SN76489 or SN76496")> SN76489_or_SN76496 = 16
-            SN76489AN = 15
-            DefaultValue = SN76489_or_SN76496
-        End Enum
-        Public Property SN76489ShiftRegisterWidth As SN76489ShiftRegisterWidthValue
-
-        <Flags> Public Enum SN76489FlagValue As Byte
-            <Description("Freq 0 Is 0x400")> Freq0Is0x400 = 1
-            <Description("Output Negate Flag")> OutputNegateFlag = 2
-            <Description("Stereo OFF")> StereoOff = 4
-            <Description("Divide Clock by 8 OFF")> DivClockBy8Off = 8
-        End Enum
-        Public Property SN76489Flags As SN76489FlagValue
-        Public Property YM2612Clock As UInteger
-        Public Property IsDualYM2612 As Boolean
-        Public Property YM2151Clock As UInteger
-        Public Property IsDualYM2151 As Boolean
-        Public Property SegaPCMClock As UInteger
-        Public Property IsDualSegaPCM As Boolean
-        Public Property SegaPCMInterface As UInteger
-        Public Property RF5C68Clock As UInteger
-        Public Property IsDualRF5C68 As Boolean
-        Public Property YM2203Clock As UInteger
-        Public Property IsDualYM2203 As Boolean
-        Public Property YM2608Clock As UInteger
-        Public Property IsDualYM2608 As Boolean
-        Public Property YM2610Clock As UInteger
-        Public Property IsDualYM2610 As Boolean
-        Public Property IsYM2610B As Boolean
-        Public Property YM3812Clock As UInteger
-        Public Property IsDualYM3812 As Boolean
-        Public Property YM3526Clock As UInteger
-        Public Property IsDualYM3526 As Boolean
-        Public Property Y8950Clock As UInteger
-        Public Property IsDualY8950 As Boolean
-        Public Property YMF262Clock As UInteger
-        Public Property IsDualYMF262 As Boolean
-        Public Property YMF278BClock As UInteger
-        Public Property IsDualYMF278B As Boolean
-        Public Property YMF271Clock As UInteger
-        Public Property IsDualYMF271 As Boolean
-        Public Property YMZ280BClock As UInteger
-        Public Property IsDualYMZ280B As Boolean
-        Public Property RF5C164Clock As UInteger
-        Public Property IsDualRF5C164 As Boolean
-        Public Property PWMClock As UInteger
-        Public Property IsDualPWM As Boolean
-        Public Property AY8910Clock As UInteger
-        Public Property IsDualAY8910 As Boolean
-        Public Property AY8910Type As AYTypeValue
-        Public Enum AYTypeValue As Byte
-            <Description("AY-3-8910")> AY8910 = &H0
-            <Description("AY-3-8912")> AY8912 = &H1
-            <Description("AY-3-8913")> AY8913 = &H2
-            <Description("AY-3-8930")> AY8930 = &H3
-            YM2149 = &H10
-            YM3439 = &H11
-            YMZ284 = &H12
-            YMZ294 = &H13
-        End Enum
-
-        Public Property AY8910Flags As AYFlagValue
-        <Flags> Public Enum AYFlagValue As Byte
-            <Description("Legacy Output")> LegacyOutput = 1
-            <Description("Single Output")> SingleOutput = 2
-            <Description("Discrete Output")> DiscreteOutput = 4
-            <Description("Raw Output")> RawOutput = 8
-            <Description("YMxxxx Pin 26 (Clock Divider) Low")> YMxxxxPin26Low = 16
-        End Enum
-
-        Public Property YM2203_AY8910Flags As AYFlagValue
-        Public Property YM2608_AY8910Flags As AYFlagValue
         Public Property VolumeModifier As Byte
         Public Property LoopBase As Byte
         Public Property LoopModifier As UInteger
-        Public Property GameBoyDMGClock As UInteger
-        Public Property IsDualGameBoyDMG As Boolean
-        Public Property NESAPUClock As UInteger
-        Public Property IsDualNESAPU As Boolean
-        Public Property MultiPCMClock As UInteger
-        Public Property IsDualMultiPCM As Boolean
-        Public Property uPD7759Clock As UInteger
-        Public Property IsDualuPD7759 As Boolean
-        Public Property MSM6258Clock As UInteger
-        Public Property IsDualMSM6258 As Boolean
-        Public Property MSM6258Flags As OKIFlagValue
-        <Flags> Public Enum OKIFlagValue As Byte
-            <Description("Clock Divider Lo Bit")> ClockDividerLoBit = 1
-            <Description("Clock Divider Hi Bit")> ClockDividerHiBit = 2
-            <Description("ADPCM 3 or 4 Bit Select")> ADPCM3or4BitSelect = 4
-            <Description("Output 10 or 12 Bit")> Output10or12bit = 8
-        End Enum
-
-        Public Property K054539Flags As K0FlagValue
-        <Flags> Public Enum K0FlagValue As Byte
-            <Description("Reverse Stereo")> ReverseStereo = 1
-            <Description("Disable Reverb")> DisableReverb = 2
-            <Description("Update at Key On")> UpdateAtKeyOn = 4
-        End Enum
-
-        Public Property C140Type As C140TypeValue
-        Public Enum C140TypeValue As Byte
-            <Description("Namco System 2")> NamcoSystem2 = 0
-            <Description("Namco System 21a")> NamcoSystem21a = 1
-            <Description("Namco System 21b")> NamcoSystem21b = 2
-            <Description("Namco NA 1 or 2")> NamcoNA1or2 = 3
-        End Enum
-
-        Public Property MSM6295Clock As UInteger
-        Public Property IsDualMSM6295 As Boolean
-        Public Property K051649Clock As UInteger
-        Public Property IsDualK051649 As Boolean
-        Public Property K054539Clock As UInteger
-        Public Property IsK052539 As Boolean
-        Public Property IsDualK054539 As Boolean
-        Public Property HuC6280Clock As UInteger
-        Public Property IsDualHuC6280 As Boolean
-        Public Property C140Clock As UInteger
-        Public Property IsDualC140 As Boolean
-        Public Property K053260Clock As UInteger
-        Public Property IsDualK053260 As Boolean
-        Public Property PokeyClock As UInteger
-        Public Property IsDualPokey As Boolean
-        Public Property QSoundClock As UInteger
-        Public Property IsDualQSound As Boolean
         Public Property ExtraHeaderOffset As UInteger
         Public Property DataOffset As UInteger
         Public Property Data As Byte()
@@ -1476,11 +1913,11 @@ Public Class VGM
 #Region "Methods"
 
         Sub New()
-            MyBase.New()
+            'MyBase.New()
         End Sub
 
         Sub New(fileName As String)
-            MyBase.New()
+            'MyBase.New()
 
             _FileInfo = New FileInfo(fileName)
 
@@ -1540,31 +1977,62 @@ Public Class VGM
 
             Using br As BinaryReader = GetReader()
                 With br
+                    '0x00: "Vgm " ident
                     _ID = Text.Encoding.ASCII.GetChars(.ReadBytes(4))
                     If ID <> IDCheckString Then
                         Throw New Exception("This file is not a valid VGM file. If the file extension is .vgm, try changing it to .vgz.")
                         End
                     End If
 
-                    EOFOffset = .ReadInt32 + &H4
+                    '0x04: Eof Offset
+                    EOFOffset = .ReadInt32 + 4
+
+                    '0x08: Version
                     Version = .ReadInt32
 
-                    clock = .ReadUInt32
-                    SN76489Clock = clock And Clock_Mask
-                    IsDualSN76489 = (clock And Dual_Chip_Mask) <> 0
+                    '0x0C: SN74689 clock
+                    Dim sn76489clock As UInteger = .ReadUInt32
+                    If sn76489clock <> 0 Then
+                        Chips.Add(ChipType.SN76489, New SN76489Info(sn76489clock, SN76489FeedbackValue.DefaultValue, SN76489ShiftRegisterWidthValue.DefaultValue, SN76489FlagValue.DefaultValue))
+                    End If
 
+                    '0x10: YM2413 clock
+                    'This can be the clock for the YM2612 or YM2151 depending on VGM version
                     clock = .ReadUInt32
-                    YM2413Clock = clock And Clock_Mask
-                    IsDualYM2413 = (clock And Dual_Chip_Mask) <> 0
+                    If clock <> 0 Then
+                        If Version <= VGMVersion.v1_01 Then
+                            If clock >= 7000000 Then
+                                Chips.Add(ChipType.YM2612, New ChipInfo(ChipType.YM2612, clock))
+                            ElseIf clock >= 4000000 Then
+                                Chips.Add(ChipType.YM2151, New ChipInfo(ChipType.YM2151, clock))
+                            Else
+                                Chips.Add(ChipType.YM2413, New ChipInfo(ChipType.YM2413, clock))
+                            End If
+                        Else
+                            Chips.Add(ChipType.YM2413, New ChipInfo(ChipType.YM2413, clock))
+                        End If
+                    End If
 
+                    '0x14: GD3 offset
                     GD3Offset = .ReadUInt32 : If GD3Offset <> 0 Then GD3Offset += &H14
 
+                    '0x18: Total sample count
                     TotalSamples = .ReadUInt32
-                    LoopOffset = .ReadUInt32 : If LoopOffset <> 0 Then LoopOffset += &H1C
+
+                    '0x1C: Loop offset
+                    LoopOffset = .ReadUInt32
+                    If LoopOffset <> 0 Then
+                        LoopOffset += &H1C
+                    End If
+
+                    '0x20: Loop sample count
                     LoopSamples = .ReadUInt32
 
                     If Version >= VGMVersion.v1_01 Then
+                        '0x24: Rate
                         Rate = .ReadUInt32
+                        'A value of zero means that a game's sound engine automatically adjusts for NTSC and PAL
+                        'TODO: Add proper support for this
                         'HACK: Fix dumps that have a rate of 0
                         If Rate = 0 Then Rate = 60
                     Else
@@ -1572,182 +2040,380 @@ Public Class VGM
                     End If
 
                     If Version >= VGMVersion.v1_10 Then
-                        SN76489Feedback = .ReadUInt16
-                        SN76489ShiftRegisterWidth = .ReadByte
-                        If Version >= VGMVersion.v1_51 Then
-                            SN76489Flags = .ReadByte
+                        '0x28: SN76489 feedback
+                        Dim sn76489Feedback As UShort = .ReadUInt16
+                        '0x2A: SN76489 shift register width
+                        Dim sn76489ShiftRegisterWidth As Byte = .ReadByte
+
+                        '0x2B: SN76489 flags
+                        Dim sn76489Flags As Byte
+                        If Version < VGMVersion.v1_51 Then
+                            .ReadByte() 'skip reserved byte
+                            sn76489Flags = 0
                         Else
-                            SN76489Flags = 0
-                            .BaseStream.Seek(1, SeekOrigin.Current) 'skip reserved byte
+                            sn76489Flags = .ReadByte
                         End If
 
-                        clock = .ReadUInt32
-                        YM2612Clock = clock And Clock_Mask
-                        IsDualYM2612 = (clock And Dual_Chip_Mask) <> 0
+                        'Update SN76589 info
+                        If sn76489clock <> 0 Then
+                            Chips(ChipType.SN76489) = New SN76489Info(sn76489clock, sn76489Feedback, sn76489ShiftRegisterWidth, sn76489Flags)
+                        End If
 
+                        '0x2C: YM2612 clock
                         clock = .ReadUInt32
-                        YM2151Clock = clock And Clock_Mask
-                        IsDualYM2151 = (clock And Dual_Chip_Mask) <> 0
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM2612, New ChipInfo(ChipType.YM2612, clock))
+                        End If
 
-                    Else
-                        SN76489Feedback = SN76489FeedbackValue.DefaultValue
-                        SN76489ShiftRegisterWidth = SN76489ShiftRegisterWidthValue.DefaultValue
-                        SN76489Flags = 0
-                        YM2612Clock = YM2413Clock
-                        YM2151Clock = YM2413Clock
+                        '0x30: YM2151 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM2151, New ChipInfo(ChipType.YM2151, clock))
+                        End If
+
                     End If
 
-                    If Version >= VGMVersion.v1_50 Then
-                        DataOffset = .ReadUInt32 + &H34
-                    Else
+                    If Version < VGMVersion.v1_50 Then
                         DataOffset = &H40
+                    Else
+                        '0x34: VGM data offset
+                        DataOffset = .ReadUInt32 + &H34 '&H38?
                     End If
 
                     If Version >= VGMVersion.v1_51 Then
-                        SegaPCMClock = .ReadUInt32
-                        SegaPCMInterface = .ReadUInt32
-
-                        If .BaseStream.Position < DataOffset Then
-                            clock = .ReadUInt32
-                            RF5C68Clock = clock And Clock_Mask
-                            IsDualRF5C68 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YM2203Clock = clock And Clock_Mask
-                            IsDualYM2203 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YM2608Clock = clock And Clock_Mask
-                            IsDualYM2608 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YM2610Clock = clock And Clock_Mask
-                            IsDualYM2610 = (clock And Dual_Chip_Mask) <> 0
-                            IsYM2610B = (clock And Bit_31_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YM3812Clock = clock And Clock_Mask
-                            IsDualYM3812 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YM3526Clock = clock And Clock_Mask
-                            IsDualYM3526 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            Y8950Clock = clock And Clock_Mask
-                            IsDualY8950 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YMF262Clock = clock And Clock_Mask
-                            IsDualYMF262 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YMF278BClock = clock And Clock_Mask
-                            IsDualYMF278B = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YMF271Clock = clock And Clock_Mask
-                            IsDualYMF271 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            YMZ280BClock = clock And Clock_Mask
-                            IsDualYMZ280B = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            RF5C164Clock = clock And Clock_Mask
-                            IsDualRF5C164 = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            PWMClock = clock And Clock_Mask
-                            IsDualPWM = (clock And Dual_Chip_Mask) <> 0
-
-                            clock = .ReadUInt32
-                            AY8910Clock = clock And Clock_Mask
-                            IsDualAY8910 = (clock And Dual_Chip_Mask) <> 0
-                            AY8910Type = .ReadByte
-                            AY8910Flags = .ReadByte
-                            YM2203_AY8910Flags = .ReadByte
-                            YM2608_AY8910Flags = .ReadByte
-
-                            If Version >= VGMVersion.v1_60 Then
-                                VolumeModifier = .ReadByte
-                                .BaseStream.Seek(1, SeekOrigin.Current) 'skip reserved byte
-                                LoopBase = .ReadByte
-                            End If
-
-                            LoopModifier = .ReadByte
-
-                            If Version >= VGMVersion.v1_61 Then
-                                clock = .ReadUInt32
-                                GameBoyDMGClock = clock And Clock_Mask
-                                IsDualGameBoyDMG = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                NESAPUClock = clock And Clock_Mask
-                                IsDualNESAPU = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                MultiPCMClock = clock And Clock_Mask
-                                IsDualMultiPCM = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                uPD7759Clock = clock And Clock_Mask
-                                IsDualuPD7759 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                MSM6258Clock = clock And Clock_Mask
-                                IsDualMSM6258 = (clock And Dual_Chip_Mask) <> 0
-                                MSM6258Flags = .ReadByte
-
-                                K054539Flags = .ReadByte
-
-                                C140Type = .ReadByte
-                                .BaseStream.Seek(1, SeekOrigin.Current) 'skip reserved byte
-
-                                clock = .ReadUInt32
-                                MSM6295Clock = clock And Clock_Mask
-                                IsDualMSM6295 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                K051649Clock = clock And Clock_Mask
-                                IsDualK051649 = (clock And Dual_Chip_Mask) <> 0
-                                IsK052539 = (clock And Bit_31_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                K054539Clock = clock And Clock_Mask
-                                IsDualK054539 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                HuC6280Clock = clock And Clock_Mask
-                                IsDualHuC6280 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                C140Clock = clock And Clock_Mask
-                                IsDualC140 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                K053260Clock = clock And Clock_Mask
-                                IsDualK053260 = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                PokeyClock = clock And Clock_Mask
-                                IsDualPokey = (clock And Dual_Chip_Mask) <> 0
-
-                                clock = .ReadUInt32
-                                QSoundClock = clock And Clock_Mask
-                                IsDualQSound = (clock And Dual_Chip_Mask) <> 0
-
-                                .BaseStream.Seek(4, SeekOrigin.Current) 'skip reserved bytes
-
-                                If Version >= VGMVersion.v1_70 Then
-                                    'TODO: Fully implement extra header
-                                    ExtraHeaderOffset = .ReadUInt32
-                                End If
-
-                            End If
-
+                        '0x38: SegaPCM clock 
+                        clock = .ReadUInt32
+                        '0x3C: SegaPCM interface register 
+                        Dim spcmInterfaceRegister As UInteger = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.SegaPCM, New SegaPCMInfo(clock, spcmInterfaceRegister))
                         End If
+                    End If
 
+                    'Exit if data starts here
+                    If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                    If Version >= VGMVersion.v1_51 Then
+                        '0x40: RF5C68 clock 
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.RF5C68_8bit, New ChipInfo(ChipType.RF5C68_8bit, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x44: YM2203 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM2203, New ChipInfo(ChipType.YM2203, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x48: YM2608 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM2608, New ChipInfo(ChipType.YM2608, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x4C: YM2610/YM2610B clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM2610, New YM2610Info(clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x50: YM3812 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM3812, New ChipInfo(ChipType.YM3812, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x54: YM3526 clock 
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YM3526, New ChipInfo(ChipType.YM3526, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x58: Y8950 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.Y8950, New ChipInfo(ChipType.Y8950, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x5C: YMF262 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YMF262, New ChipInfo(ChipType.YMF262, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x60: YMF278B clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YMF278B, New ChipInfo(ChipType.YMF278B, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x64: YMF271 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YMF271, New ChipInfo(ChipType.YMF271, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x68: YMZ280B clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.YMZ280B, New ChipInfo(ChipType.YMZ280B, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x6C: RF5C164 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.RF5C164_8bit, New ChipInfo(ChipType.RF5C164_8bit, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x70: PWM clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.PWM, New ChipInfo(ChipType.PWM, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x74: AY8910 clock
+                        clock = .ReadUInt32
+                        '0x78: AY8910 Chip Type 
+                        Dim ayType As AYTypeValue = .ReadByte
+                        '0x79: AY8910 Flags 
+                        Dim ayFlags As AYFlagValue = .ReadByte
+                        '0x7A: YM2203/AY8910 Flags  
+                        Dim ym2203Flags As AYFlagValue = .ReadByte
+                        '0x7B: YM2608/AY8910 Flags 
+                        Dim ym2608Flags As AYFlagValue = .ReadByte
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.AY8910, New AY8910Info(clock, ayType, ayFlags, ym2203Flags, ym2608Flags))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        If Version >= VGMVersion.v1_60 Then
+                            '0x7C: Volume Modifier  
+                            VolumeModifier = .ReadByte
+                            '0x7D: reserved  
+                            .ReadByte() 'skip reserved byte
+                            '0x7E: Loop Base 
+                            LoopBase = .ReadByte
+                        Else
+                            .ReadBytes(3) 'skip reserved bytes  
+                        End If
+                        '0x7F: Loop Modifier  
+                        LoopModifier = .ReadByte
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+                    End If
+
+                    If Version >= VGMVersion.v1_61 Then
+                        '0x80: GameBoy DMG clock 
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.GameBoy_DMG, New ChipInfo(ChipType.GameBoy_DMG, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x84: NES APU clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.NES_APU, New ChipInfo(ChipType.NES_APU, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x88: MultiPCM clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.MultiPCM, New ChipInfo(ChipType.MultiPCM, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x8C: uPD7759 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.uPD7759, New ChipInfo(ChipType.uPD7759, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x90: MSM6258 clock
+                        clock = .ReadUInt32
+                        '0x94: MSM6258 Flags 
+                        Dim msm6258Flags As MSMFlagValue = .ReadByte
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.MSM6258, New MSM6258Info(clock, msm6258Flags))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x95: K054539 Flags
+                        Dim k054539Flags As K0FlagValue = .ReadByte
+                        '0x96: C140 Chip Type 
+                        Dim c140Type As C140TypeValue = .ReadByte
+                        '0x97: reserved 
+                        .ReadByte() 'skip reserved byte
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x98: MSM6295 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.MSM6295, New ChipInfo(ChipType.MSM6295, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0x9C: K051649/K052539 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.K051649_K052539, New K051649Info(clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xA0: K054539 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.K054539, New K054539Info(clock, k054539Flags))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xA4: HuC6280 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.HuC6280, New ChipInfo(ChipType.HuC6280, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xA8: C140 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.C140, New C140Info(clock, c140Type))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xAC: K053260 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.K053260, New ChipInfo(ChipType.K053260, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xB0: Pokey clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.Pokey, New ChipInfo(ChipType.Pokey, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xB4: QSound clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.QSound, New ChipInfo(ChipType.QSound, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+                    End If
+
+                    If Version >= VGMVersion.v1_71 Then
+                        '0xB8: SCSP clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.SCSP, New ChipInfo(ChipType.SCSP, clock))
+                        End If
+                    Else
+                        .ReadUInt32() 'skip reserved bytes
+                    End If
+                    If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                    If Version >= VGMVersion.v1_70 Then
+                        '0xBC: Extra Header Offset
+                        ExtraHeaderOffset = .ReadUInt32
+                        'TODO: Fully implement extra header  
+                    Else
+                        .ReadUInt32() 'skip reserved bytes
+                    End If
+                    If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                    If Version >= VGMVersion.v1_71 Then
+                        '0xC0: WonderSwan clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.WonderSwan_8Bit, New ChipInfo(ChipType.WonderSwan_8Bit, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xC4: VSU clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.VSU, New ChipInfo(ChipType.VSU, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xC8: SAA1099 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.SAA1099, New ChipInfo(ChipType.SAA1099, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xCC: ES5503 clock
+                        Dim es5503Clock As UInteger = .ReadUInt32
+
+                        '0xD0: ES5505 clock
+                        Dim es5505Clock As UInteger = .ReadUInt32
+
+                        '0xD4: ES5503 output channels
+                        Dim es5503OutputChannels As Byte = .ReadByte
+                        If es5503Clock <> 0 Then
+                            Chips.Add(ChipType.ES5503, New ES5503Info(es5503Clock, es5503OutputChannels))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xD5: ES5505 output channels
+                        Dim es5505OutputChannels As Byte = .ReadByte
+                        If es5505Clock <> 0 Then
+                            Chips.Add(ChipType.ES5505_ES5506_8Bit, New ES5505Info(es5505Clock, es5505OutputChannels))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xD6: C352 clock divider
+                        Dim c352ClockDivider As Byte = .ReadByte
+                        '0xD7: reserved
+                        .ReadByte() 'Skip reserved byte
+
+                        '0xD8: X1-010 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.X1010, New ChipInfo(ChipType.X1010, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xDC: C352 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.C352, New C352Info(clock, c352ClockDivider))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+
+                        '0xE0: GA20 clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.GA20, New ChipInfo(ChipType.GA20, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
+                    End If
+
+                    If Version >= VGMVersion.v1_72 Then
+                        '0xE4: Mikey clock
+                        clock = .ReadUInt32
+                        If clock <> 0 Then
+                            Chips.Add(ChipType.Mikey, New ChipInfo(ChipType.Mikey, clock))
+                        End If
+                        If .BaseStream.Position >= DataOffset Then Exit Sub
                     End If
 
                 End With
@@ -1781,11 +2447,11 @@ Public Class VGM
                         Dim offset As Long = .BaseStream.Position
 
                         Dim cmdType As CommandType =
-                            .ReadByte
+                                .ReadByte
 
                         Select Case cmdType
-                            Case CommandType.GG_Stereo, CommandType.PSG,
-                                 CommandType.GG_Stereo_2, CommandType.PSG_2
+                            Case CommandType.GG_Stereo, CommandType.SN76489,
+                                 CommandType.GG_Stereo_2, CommandType.SN76489_2
                                 '0x4f dd    : Game Gear PSG stereo, write dd to port 0x06
                                 '0x50 dd    : PSG (SN76489/SN76496) write value dd
                                 '0x3f dd    : Game Gear PSG #2
@@ -1794,12 +2460,13 @@ Public Class VGM
                                 Dim value As Byte = .ReadByte
 
                                 Dim chipIdx As Integer
+
                                 Select Case cmdType
-                                    Case CommandType.GG_Stereo_2, CommandType.PSG_2
+                                    Case CommandType.GG_Stereo_2, CommandType.SN76489_2
                                         If cmdType = CommandType.GG_Stereo_2 Then
                                             cmdType = CommandType.GG_Stereo
                                         Else
-                                            cmdType = CommandType.PSG
+                                            cmdType = CommandType.SN76489
                                         End If
                                         chipIdx = 1
                                     Case Else
@@ -1816,34 +2483,46 @@ Public Class VGM
                                 Dim value As Byte = .ReadByte
 
                                 Dim chipIdx As Integer
+
                                 Select Case cmdType
-                                    'Case CommandType.YM2413 To CommandType.YMF262_Port_1
-                                    '    chipIdx = 0
                                     Case CommandType.YM2413_2 To CommandType.YMF262_Port_1_2
                                         cmdType = (cmdType And &HF) Or &H50
                                         chipIdx = 1
                                     Case CommandType.AY8910, CommandType.GameBoy_DMG To CommandType.GA20
-                                        chipIdx = If(value And &H80, 1, 0)
+                                        Dim chip As ChipInfo =
+                                            Chips(cmdType)
+                                        If chip.IsDual Then
+                                            chipIdx = If(value And &H80, 1, 0)
+                                            value = value And &H7F
+                                        Else
+                                            chipIdx = 0
+                                        End If
                                     Case Else
                                         chipIdx = 0
                                 End Select
 
                                 cmdList.Add(New ChipCommand(offset, cmdType, curSample, chipIdx, {addr, value}, ""))
 
-                            Case CommandType.SegaPCM To CommandType.X1010, CommandType.YMF278B To CommandType.ES5506_16Bit
+                            Case CommandType.SegaPCM To CommandType.X1010, CommandType.YMF278B To CommandType.ES5505_ES5506_16Bit
                                 'Three bytes of operands
 
                                 Dim operands As Byte() =
                                     .ReadBytes(3)
 
+                                Dim chip As ChipInfo =
+                                    Chips(cmdType)
                                 Dim chipIdx As Integer
+
                                 Select Case cmdType
                                     Case CommandType.SegaPCM
                                         chipIdx = If(operands(1) And &H80, 1, 0)
-                                    Case CommandType.QSound To CommandType.X1010,
-                                            CommandType.YMF278B To CommandType.YMF271,
-                                            CommandType.K054539 To CommandType.ES5506_16Bit
-                                        chipIdx = If(operands(0) And &H80, 1, 0)
+                                    Case CommandType.QSound To CommandType.X1010, CommandType.YMF278B To CommandType.YMF271, CommandType.K054539 To CommandType.ES5505_ES5506_16Bit
+                                        If chip.IsDual Then
+                                            chipIdx = If(operands(0) And &H80, 1, 0)
+                                            operands(0) = operands(0) And &H7F
+                                        Else
+                                            chipIdx = 0
+                                        End If
                                     Case Else
                                         chipIdx = 0
                                 End Select
@@ -1856,8 +2535,16 @@ Public Class VGM
                                 Dim operands As Byte() =
                                     .ReadBytes(4)
 
-                                Dim chipIdx As Integer =
-                                    If(operands(0) And &H80, 1, 0)
+                                Dim chip As ChipInfo =
+                                    Chips(cmdType)
+                                Dim chipIdx As Integer
+
+                                If chip.IsDual Then
+                                    chipIdx = If(operands(0) And &H80, 1, 0)
+                                    operands(0) = operands(0) And &H7F
+                                Else
+                                    chipIdx = 0
+                                End If
 
                                 cmdList.Add(New ChipCommand(offset, cmdType, curSample, chipIdx, operands, ""))
 
@@ -1868,7 +2555,7 @@ Public Class VGM
                                 '             NOTE: low byte comes first
 
                                 Dim sampleCount As Integer =
-                                    .ReadUInt16 '.ReadInt16
+                                        .ReadUInt16 '.ReadInt16
 
                                 cmdList.Add(New WaitCommand(offset, cmdType, curSample, sampleCount))
 
@@ -1951,7 +2638,7 @@ Public Class VGM
                                 Dim bytes As Byte() =
                                     { .ReadByte, .ReadByte, .ReadByte, 0}
                                 Dim readOffset As UInteger =
-                                    BitConverter.ToUInt32(bytes)
+                                        BitConverter.ToUInt32(bytes)
 
                                 bytes = { .ReadByte, .ReadByte, .ReadByte, 0}
                                 Dim writeOffset As UInteger =
@@ -1996,7 +2683,6 @@ Public Class VGM
 
                                 seekOffset = seekOffset And &H7FFFFFFFUI
 
-
                                 cmdList.Add(New SeekCommand(offset, cmdType, curSample, chipIdx, seekOffset))
 
                             Case CommandType.End_Of_Sound_Data
@@ -2018,51 +2704,51 @@ Public Class VGM
 
             Return cmdList
 
-        End Function
+            End Function
 
 
 #End Region
 
 #Region "IDisposable Support"
-        Private disposedValue As Boolean ' To detect redundant calls
+            Private disposedValue As Boolean ' To detect redundant calls
 
-        ' IDisposable
-        Protected Overridable Sub Dispose(disposing As Boolean)
-            If Not disposedValue Then
-                If disposing Then
-                    ' TODO: dispose managed state (managed objects).
-                    If TempFileInfo IsNot Nothing Then
-                        With TempFileInfo
-                            If .Exists Then
-                                .Delete()
-                            End If
-                        End With
+            ' IDisposable
+            Protected Overridable Sub Dispose(disposing As Boolean)
+                If Not disposedValue Then
+                    If disposing Then
+                        ' TODO: dispose managed state (managed objects).
+                        If TempFileInfo IsNot Nothing Then
+                            With TempFileInfo
+                                If .Exists Then
+                                    .Delete()
+                                End If
+                            End With
+                        End If
                     End If
+
+                    ' TODO: free unmanaged resources (unmanaged objects) and override Finalize() below.
+                    ' TODO: set large fields to null.
                 End If
+                disposedValue = True
+            End Sub
 
-                ' TODO: free unmanaged resources (unmanaged objects) and override Finalize() below.
-                ' TODO: set large fields to null.
-            End If
-            disposedValue = True
-        End Sub
+            ' TODO: override Finalize() only if Dispose(disposing As Boolean) above has code to free unmanaged resources.
+            'Protected Overrides Sub Finalize()
+            '    ' Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
+            '    Dispose(False)
+            '    MyBase.Finalize()
+            'End Sub
 
-        ' TODO: override Finalize() only if Dispose(disposing As Boolean) above has code to free unmanaged resources.
-        'Protected Overrides Sub Finalize()
-        '    ' Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
-        '    Dispose(False)
-        '    MyBase.Finalize()
-        'End Sub
-
-        ' This code added by Visual Basic to correctly implement the disposable pattern.
-        Public Sub Dispose() Implements IDisposable.Dispose
-            ' Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
-            Dispose(True)
-            ' TODO: uncomment the following line if Finalize() is overridden above.
-            ' GC.SuppressFinalize(Me)
-        End Sub
+            ' This code added by Visual Basic to correctly implement the disposable pattern.
+            Public Sub Dispose() Implements IDisposable.Dispose
+                ' Do not change this code.  Put cleanup code in Dispose(disposing As Boolean) above.
+                Dispose(True)
+                ' TODO: uncomment the following line if Finalize() is overridden above.
+                ' GC.SuppressFinalize(Me)
+            End Sub
 
 #End Region
 
-    End Class
+        End Class
 
-End Class
+    End Class

@@ -642,7 +642,7 @@ Public Class OPM
         Sub New(index As Long, ByRef chip As Chip, ByRef ch As OPMChannel)
             Me.New(index)
 
-            MasterClockFreq = chip.MasterClockFreq
+            MasterClockFreq = chip.InputClockFreq
 
             Dim regs As OPMRegisters =
                 chip.Registers
@@ -741,6 +741,13 @@ Public Class OPM
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property InputClockDivider As UInteger
+            Get
+                Return 2
+            End Get
+        End Property
+
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 2
@@ -819,7 +826,7 @@ Public Class OPM
 
         End Sub
 
-        Overrides Function Advance() As Boolean
+        Overrides Function Advance(cycles As ULong) As Boolean
             Return False
         End Function
 

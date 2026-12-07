@@ -226,7 +226,7 @@ Public Class MidiExporter
         MyBase.ProcessWait(sampleCount)
 
         'Carry over any fractional ticks to next wait command
-        Static ticks As Single
+        Static ticks As Double
         ticks += sampleCount / SamplesPerTick
 
         Dim wholeTicks As Integer =
@@ -238,7 +238,7 @@ Public Class MidiExporter
             'TODO: Add support for other PCM chips
             If SegaPCMChip IsNot Nothing Then
                 For curSample As Integer = 0 To sampleCount
-                    SegaPCMChip.Advance()
+                    SegaPCMChip.Advance(SegaPCMChip.SampleClockDivider)
                 Next
             End If
 
@@ -356,9 +356,9 @@ Public Class MidiExporter
                 track.Channel(midichIdx)
 
             Dim fNote As Single =
-                PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                PSG.GetFNote(.FNum, .Chip.SampleClockFreq)
 
-            If .FNum < (.Chip.IntSampleClockFreq / (.Chip.ExtSampleClockFreq / 2)) Then
+            If .FNum < (.Chip.SampleClockFreq / (.Chip.ExtSampleClockFreq / 2)) Then
                 midiCh.StopNote(0)
             Else
                 Dim note As New Note(fNote)
@@ -436,7 +436,7 @@ Public Class MidiExporter
                     attenDelta >= 2 Then
 
                     Dim fnote As Single =
-                        PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                        PSG.GetFNote(.FNum, .Chip.SampleClockFreq)
                     Dim note As New Note(fnote)
                     midiCh.PlayNote(note, Options.Velocity, 0)
 
@@ -527,6 +527,144 @@ Public Class MidiExporter
 
 #End Region
 
+#Region "SSG (AY-3-8910, YM2149, compatibles) Event Handlers"
+
+    Protected Class SSGStatus
+        Public Level(2) As UInteger
+        Public OldLevel(2) As UInteger
+        Public OldFNum(2) As UInteger
+        Public OldFNote(2) As Single
+        Public NoteChanged(2) As Boolean
+    End Class
+
+    Protected thisSSGStatus As New SSGStatus
+    Protected Overrides Sub SSG_IONoiseToneCtrlChanged(ByRef chip As SSG.Chip)
+        For chIdx = 0 To 2
+            Dim ch As SSG.SSGChannel =
+                chip.Channel(chIdx)
+            Dim trkIdx As Byte =
+                chIdx
+            Dim track As Track =
+                PSGSSGToneTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+            Dim midiCh As Channel =
+                track.Channel(midiChIdx)
+
+            If ch.Enabled = False Then
+                If midiCh.NoteOn(0) Then
+                    midiCh.StopNote(0)
+                End If
+            End If
+        Next
+    End Sub
+
+    Protected SSGLevelToMidiVol As Byte() =
+        {0, 16, 26, 36, 46, 56, 66, 75, 84, 92, 100, 107, 114, 120, 124, 127}
+    Protected Overrides Sub SSG_ModeLevelChanged(ByRef ch As SSG.SSGChannel)
+        With ch
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                PSGSSGToneTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+            Dim midiCh As Channel =
+                track.Channel(midiChIdx)
+
+            If .Level = 0 Then
+                If midiCh.NoteOn(0) Then
+                    midiCh.StopNote(0)
+                End If
+            Else
+                Dim vol As Single =
+                    SSGLevelToMidiVol(.Level)
+                midiCh.ChangeVolume(vol)
+
+                If (thisSSGStatus.OldLevel(.Index) = 0) And (.Level <> 0) Then
+                    If .FNum <> 0 Then
+                        Dim fNote As Single =
+                            SSG.GetFNote(.FNum, .Chip.SampleClockFreq)
+                        Dim note As New Note(fNote)
+                        midiCh.PlayNote(note, Options.Velocity, 0)
+                    End If
+                End If
+            End If
+
+            thisSSGStatus.OldLevel(.Index) = .Level
+        End With
+
+    End Sub
+
+    Protected Overrides Sub SSG_NoiseFNumChanged(ByRef chip As SSG.Chip)
+        'Dim hz As Single =
+        '    SSG.GetFNote(fnum, chip.IntSampleClockFreq)
+    End Sub
+
+    Protected Overrides Sub SSG_FNumLoChanged(ByRef ch As SSG.SSGChannel, fnumLo As UInteger)
+        'If Not thisSSGStatus.NoteChanged(chIdx) Then
+        '    'Bend pitch
+        '    Dim midichIdx As Byte =
+        '        PSG_SSG_Base_Midi_Ch_Num + chIdx
+        '    Dim fNote As Single =
+        '        SSG.GetFNote(fnum, chip.IntSampleClockFreq)
+        '    Dim note As New Note(fNote)
+
+        '    MidiTrack.Channel(midichIdx).BendPitch(note, 0)
+        '    thisSSGStatus.OldFNote(chIdx) = fNote
+        'End If
+        'thisSSGStatus.NoteChanged(chIdx) = False
+    End Sub
+    Protected Overrides Sub SSG_FNumHiChanged(ByRef ch As SSG.SSGChannel, fnumHi As UInteger)
+        ''Play new note
+        'Dim midichIdx As Byte =
+        '    PSG_SSG_Base_Midi_Ch_Num + chIdx
+        'Dim fNote As Single =
+        '    SSG.GetFNote(fnum, chip.IntSampleClockFreq)
+        'Dim note As New Note(fNote)
+
+        'MidiTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
+        'thisSSGStatus.NoteOn(chIdx) = True
+        'thisSSGStatus.OldFNote(chIdx) = fNote
+        'thisSSGStatus.NoteChanged(chIdx) = True
+    End Sub
+
+    Protected Overrides Sub SSG_FNumChanged(ByRef ch As SSG.SSGChannel)
+        With ch
+            Dim trkIdx As Byte =
+                .Index
+            Dim track As Track =
+                PSGSSGToneTracks(trkIdx)
+            Dim midiChIdx As Integer =
+                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
+            Dim midiCh As Channel =
+                track.Channel(midiChIdx)
+
+            Dim fnote As Single =
+                SSG.GetFNote(.FNum, .Chip.SampleClockFreq)
+
+            If .FNum < (.Chip.SampleClockFreq / (.Chip.ExtSampleClockFreq / 2)) Then
+                midiCh.StopNote(0)
+            Else
+                Dim note As New Note(fnote)
+
+                If midiCh.NoteOn(0) Then
+                    midiCh.BendPitch(note, 0)
+                Else
+                    midiCh.PlayNote(note, Options.Velocity, 0)
+                End If
+
+            End If
+
+            thisSSGStatus.OldFNum(.Index) = .FNum
+            thisSSGStatus.OldFNote(.Index) = fnote
+        End With
+
+    End Sub
+
+#End Region
+
+
 #Region "Yamaha OPLL (YM2413/B (OPLL), YM2420, YM2423, YM2425, YMF281/B, Konami VRC7) Event Handlers"
 
     Const OPL_AttenIndB_Max As Single = 48
@@ -596,7 +734,7 @@ Public Class MidiExporter
             If thisOPLLStatus.NoteOn(.Index) AndAlso
             Not thisOPLLStatus.WasPrevFNumWriteHi(.Index) Then
                 Dim fNote As Single =
-                    OPLL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                    OPLL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
                 'Changed on 2026/02/17: Transpose note up two octaves
                 fNote *= 4
                 Dim note As New Note(fNote)
@@ -630,7 +768,7 @@ Public Class MidiExporter
             Select Case .Key
                 Case True
                     Dim fNote As Single =
-                        OPLL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                        OPLL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
                     'Changed on 2026/02/17: Transpose note up two octaves
                     fNote *= 4
                     Dim note As New Note(fNote)
@@ -747,7 +885,7 @@ Public Class MidiExporter
                     'Dim fnote As Single =
                     '    OPM.GetFNote(.KeyCode, .KeyFrac, 0, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, chip.IntSampleClockFreq)
                     Dim fnote As Single =
-                        OPM.GetFNote(.Note, .Octave, .KeyFrac, .KeyCodePrime, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, chip.MasterClockFreq)
+                        OPM.GetFNote(.Note, .Octave, .KeyFrac, .KeyCodePrime, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, chip.InputClockFreq)
                     Dim note As New Note(fnote)
                     midiCh.PlayNote(note, Options.Velocity, 0)
                 End With
@@ -806,7 +944,7 @@ Public Class MidiExporter
                 'Dim fnote As Single =
                 '    OPM.GetFNote(.KeyCode, .KeyFrac, 0, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, .Chip.IntSampleClockFreq)
                 Dim fnote As Single =
-                     OPM.GetFNote(.Note, .Octave, .KeyFrac, .KeyCodePrime, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, .Chip.MasterClockFreq)
+                     OPM.GetFNote(.Note, .Octave, .KeyFrac, .KeyCodePrime, .Op(3).DT1, .Op(3).DT2, .Op(3).Mul, .Chip.InputClockFreq)
                 Dim note As New Note(fnote)
                 midiCh.BendPitch(note, 0)
             End If
@@ -908,7 +1046,7 @@ Public Class MidiExporter
             dt = ch.Op(opIdx).DT
             multi = ch.Op(opIdx).Multi
             'Get FNote (with detune and multiple)
-            fNote(opIdx) = OPN.GetFNote(block, fNum, dt, multi, chip.IntSampleClockFreq)
+            fNote(opIdx) = OPN.GetFNote(block, fNum, dt, multi, chip.SampleClockFreq)
         Next
 
         'Special handing for Channel 3 Special Mode
@@ -964,7 +1102,7 @@ Public Class MidiExporter
                 Dim midiCh As Channel =
                     track.Channel(0) 'FMTrack.Channel(OPN_Base_Midi_Ch_Num + .Index)
                 Dim fNote As Single =
-                    OPN.GetFNote(.Block, .FNum, .Op(3).DT, .Op(3).Multi, .Chip.IntSampleClockFreq)
+                    OPN.GetFNote(.Block, .FNum, .Op(3).DT, .Op(3).Multi, .Chip.SampleClockFreq)
                 midiCh.BendPitch(fNote, 0)
             End If
         End With
@@ -1003,7 +1141,7 @@ Public Class MidiExporter
                 Dim fnum As Integer =
                     chip.Registers.Ch3SpFNum(opIdx)
                 Dim fNote As Single =
-                    OPN.GetFNote(block, fnum, .DT, .Multi, chip.IntSampleClockFreq)
+                    OPN.GetFNote(block, fnum, .DT, .Multi, chip.SampleClockFreq)
 
                 Dim trkIdx As Byte =
                     opIdx
@@ -1199,7 +1337,7 @@ Public Class MidiExporter
             If thisOPLStatus.NoteOn(.Index) AndAlso
             Not thisOPLStatus.WasPrevFNumWriteHi(.Index) Then
                 Dim fNote As Single =
-                    OPL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                    OPL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
                 'Changed on 2026/02/17: Transpose note up two octaves
                 fNote *= 4
                 Dim note As New Note(fNote)
@@ -1232,7 +1370,7 @@ Public Class MidiExporter
             Select Case .KeyOn
                 Case True
                     Dim fNote As Single =
-                        OPL.GetFNote(.Block, .FNum, .Op(1).Multi, .Chip.IntSampleClockFreq)
+                        OPL.GetFNote(.Block, .FNum, .Op(1).Multi, .Chip.SampleClockFreq)
                     ''Changed on 2026/02/17: Transpose note up one octave
                     'fNote *= 2
                     Dim note As New Note(fNote)
@@ -1253,143 +1391,6 @@ Public Class MidiExporter
             End Select
             thisOPLStatus.WasPrevFNumWriteHi(.Index) = True
         End With
-    End Sub
-
-#End Region
-
-#Region "SSG (AY-3-8910, YM2149, compatibles) Event Handlers"
-
-    Protected Class SSGStatus
-        Public Level(2) As UInteger
-        Public OldLevel(2) As UInteger
-        Public OldFNum(2) As UInteger
-        Public OldFNote(2) As Single
-        Public NoteChanged(2) As Boolean
-    End Class
-
-    Protected thisSSGStatus As New SSGStatus
-    Protected Overrides Sub SSG_IONoiseToneCtrlChanged(ByRef chip As SSG.Chip)
-        For chIdx = 0 To 2
-            Dim ch As SSG.SSGChannel =
-                chip.Channel(chIdx)
-            Dim trkIdx As Byte =
-                chIdx
-            Dim track As Track =
-                PSGSSGToneTracks(trkIdx)
-            Dim midiChIdx As Integer =
-                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
-            Dim midiCh As Channel =
-                track.Channel(midiChIdx)
-
-            If ch.Enabled = False Then
-                If midiCh.NoteOn(0) Then
-                    midiCh.StopNote(0)
-                End If
-            End If
-        Next
-    End Sub
-
-    Protected SSGLevelToMidiVol As Byte() =
-        {0, 16, 26, 36, 46, 56, 66, 75, 84, 92, 100, 107, 114, 120, 124, 127}
-    Protected Overrides Sub SSG_ModeLevelChanged(ByRef ch As SSG.SSGChannel)
-        With ch
-            Dim trkIdx As Byte =
-                .Index
-            Dim track As Track =
-                PSGSSGToneTracks(trkIdx)
-            Dim midiChIdx As Integer =
-                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
-            Dim midiCh As Channel =
-                track.Channel(midiChIdx)
-
-            If .Level = 0 Then
-                If midiCh.NoteOn(0) Then
-                    midiCh.StopNote(0)
-                End If
-            Else
-                Dim vol As Single =
-                    SSGLevelToMidiVol(.Level)
-                midiCh.ChangeVolume(vol)
-
-                If (thisSSGStatus.OldLevel(.Index) = 0) And (.Level <> 0) Then
-                    If .FNum <> 0 Then
-                        Dim fNote As Single =
-                            SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
-                        Dim note As New Note(fNote)
-                        midiCh.PlayNote(note, Options.Velocity, 0)
-                    End If
-                End If
-            End If
-
-            thisSSGStatus.OldLevel(.Index) = .Level
-        End With
-
-    End Sub
-
-    Protected Overrides Sub SSG_NoiseFNumChanged(ByRef chip As SSG.Chip)
-        'Dim hz As Single =
-        '    SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-    End Sub
-
-    Protected Overrides Sub SSG_FNumLoChanged(ByRef ch As SSG.SSGChannel, fnumLo As UInteger)
-        'If Not thisSSGStatus.NoteChanged(chIdx) Then
-        '    'Bend pitch
-        '    Dim midichIdx As Byte =
-        '        PSG_SSG_Base_Midi_Ch_Num + chIdx
-        '    Dim fNote As Single =
-        '        SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-        '    Dim note As New Note(fNote)
-
-        '    MidiTrack.Channel(midichIdx).BendPitch(note, 0)
-        '    thisSSGStatus.OldFNote(chIdx) = fNote
-        'End If
-        'thisSSGStatus.NoteChanged(chIdx) = False
-    End Sub
-    Protected Overrides Sub SSG_FNumHiChanged(ByRef ch As SSG.SSGChannel, fnumHi As UInteger)
-        ''Play new note
-        'Dim midichIdx As Byte =
-        '    PSG_SSG_Base_Midi_Ch_Num + chIdx
-        'Dim fNote As Single =
-        '    SSG.GetFNote(fnum, chip.IntSampleClockFreq)
-        'Dim note As New Note(fNote)
-
-        'MidiTrack.Channel(midichIdx).PlayNote(note, Options.Velocity, 0)
-        'thisSSGStatus.NoteOn(chIdx) = True
-        'thisSSGStatus.OldFNote(chIdx) = fNote
-        'thisSSGStatus.NoteChanged(chIdx) = True
-    End Sub
-
-    Protected Overrides Sub SSG_FNumChanged(ByRef ch As SSG.SSGChannel)
-        With ch
-            Dim trkIdx As Byte =
-                .Index
-            Dim track As Track =
-                PSGSSGToneTracks(trkIdx)
-            Dim midiChIdx As Integer =
-                0 'PSG_SSG_Base_Midi_Ch_Num + chIdx
-            Dim midiCh As Channel =
-                track.Channel(midiChIdx)
-
-            Dim fnote As Single =
-                SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
-
-            If .FNum < (.Chip.IntSampleClockFreq / (.Chip.ExtSampleClockFreq / 2)) Then
-                midiCh.StopNote(0)
-            Else
-                Dim note As New Note(fnote)
-
-                If midiCh.NoteOn(0) Then
-                    midiCh.BendPitch(note, 0)
-                Else
-                    midiCh.PlayNote(note, Options.Velocity, 0)
-                End If
-
-            End If
-
-            thisSSGStatus.OldFNum(.Index) = .FNum
-            thisSSGStatus.OldFNote(.Index) = fnote
-        End With
-
     End Sub
 
 #End Region

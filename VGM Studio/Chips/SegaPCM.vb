@@ -276,6 +276,12 @@ Public Class SegaPCM
 
 #End Region
 
+        Public Overrides ReadOnly Property InputClockDivider As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 2
@@ -346,7 +352,7 @@ Public Class SegaPCM
 
         End Sub
 
-        Public Overrides Function Advance() As Boolean
+        Public Overrides Function Advance(cycles As ULong) As Boolean
             'Advance all channels
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Dim ch As Channel =

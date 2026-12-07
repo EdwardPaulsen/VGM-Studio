@@ -253,6 +253,12 @@ Public Class OPL
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property InputClockDivider As UInteger
+            Get
+                Return 4
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 1
@@ -323,7 +329,7 @@ Public Class OPL
 
         End Sub
 
-        Public Overrides Function Advance() As Boolean
+        Public Overrides Function Advance(cycles As ULong) As Boolean
             Return False
         End Function
 

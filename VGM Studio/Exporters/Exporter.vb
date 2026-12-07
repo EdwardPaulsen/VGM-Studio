@@ -1,6 +1,7 @@
 ﻿Imports System.Threading
 Imports VGM_Studio.VGM
 Imports VGM_Studio.Midi
+Imports System.Net.Mail
 
 Public Class ExportOptions
     Public Property SampleRateScale As Integer = 1
@@ -89,93 +90,140 @@ Public MustInherit Class Exporter
 
         With VGMFile
 
-            If .SN76489Clock <> 0 Then
-                SN76489Chip = New SN76489.Chip(.SN76489Clock, extSampleClockFreq, tap:= .SN76489Feedback, width:= .SN76489ShiftRegisterWidth, flags:= .SN76489Flags)
-                ActiveSoundChips.Add(SN76489Chip)
-                If .IsDualSN76489 Then
-                    SN76489Chip2 = New SN76489.Chip(.SN76489Clock, extSampleClockFreq, tap:= .SN76489Feedback, width:= .SN76489ShiftRegisterWidth, flags:= .SN76489Flags)
-                    ActiveSoundChips.Add(SN76489Chip2)
-                End If
-            End If
+            For Each chipInfo As ChipInfo In .Chips.Values
+                Select Case chipInfo.Type
+                    Case ChipType.SN76489
+                        Dim info As SN76489Info = chipInfo
+                        With info
+                            SN76489Chip = New SN76489.Chip(.Clock, extSampleClockFreq, tap:= .Feedback, width:= .ShiftRegisterWidth, flags:= .Flags)
+                            ActiveSoundChips.Add(SN76489Chip)
+                            If .IsDual Then
+                                SN76489Chip2 = New SN76489.Chip(.Clock, extSampleClockFreq, tap:= .Feedback, width:= .ShiftRegisterWidth, flags:= .Flags)
+                                ActiveSoundChips.Add(SN76489Chip2)
+                            End If
+                        End With
 
-            If .YM2413Clock <> 0 Then
-                YM2413Chip = New YM2413.Chip(.YM2413Clock, extSampleClockFreq)
-                ActiveSoundChips.Add(YM2413Chip)
-                If .IsDualYM2413 Then
-                    YM2413Chip2 = New YM2413.Chip(.YM2413Clock, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM2413Chip2)
-                End If
-            End If
+                    Case ChipType.AY8910
+                        Dim info As AY8910Info = chipInfo
+                        With info
+                            Select Case .AYType
+                                Case AYTypeValue.AY8910, AYTypeValue.AY8912, AYTypeValue.AY8913, AYTypeValue.AY8930
+                                    'TODO: Implement AY8910 support
+                                Case AYTypeValue.YM2149
+                                    YM2149Chip = New YM2149.Chip(.Clock, extSampleClockFreq)
+                                    ActiveSoundChips.Add(YM2149Chip)
+                                    If .IsDual Then
+                                        YM2149Chip2 = New YM2149.Chip(.Clock, extSampleClockFreq)
+                                        ActiveSoundChips.Add(YM2149Chip2)
+                                    End If
+                                Case AYTypeValue.YM3439
+                                    'TODO: Implement YM3439 support
+                                Case AYTypeValue.YMZ284
+                                    'TODO: Implement YMZ284 support
+                                Case AYTypeValue.YMZ294
+                                    'TODO: Implement YMZ294 support
+                            End Select
+                        End With
 
-            If .YM3526Clock <> 0 Then
-                YM3526Chip = New YM3526.Chip(.YM3526Clock, extSampleClockFreq)
-                ActiveSoundChips.Add(YM3526Chip)
-                If .IsDualYM3526 Then
-                    YM3526Chip2 = New YM3526.Chip(.YM3526Clock, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM3526Chip2)
-                End If
-            End If
+                    Case ChipType.YM2413
+                        With chipInfo
+                            YM2413Chip = New YM2413.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM2413Chip)
+                            If .IsDual Then
+                                YM2413Chip2 = New YM2413.Chip(.Clock, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM2413Chip2)
+                            End If
+                        End With
 
-            If .YM3812Clock <> 0 Then
-                YM3812Chip = New YM3812.Chip(.YM3812Clock, extSampleClockFreq)
-                ActiveSoundChips.Add(YM3812Chip)
-                If .IsDualYM3812 Then
-                    YM3812Chip2 = New YM3812.Chip(.YM3812Clock, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM3812Chip2)
-                End If
-            End If
+                    Case ChipType.YM3526
+                        With chipInfo
+                            YM3526Chip = New YM3526.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM3526Chip)
+                            If .IsDual Then
+                                YM3526Chip2 = New YM3526.Chip(.Clock, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM3526Chip2)
+                            End If
+                        End With
 
-            If .YM2612Clock <> 0 Then
-                YM2612Chip = New YM2612.Chip(.YM2612Clock, extSampleClockFreq, Options.HighQualityYM2612)
-                ActiveSoundChips.Add(YM2612Chip)
-                If .IsDualYM2612 Then
-                    YM2612Chip2 = New YM2612.Chip(.YM2612Clock, extSampleClockFreq, Options.HighQualityYM2612)
-                    ActiveSoundChips.Add(YM2612Chip2)
-                End If
-            End If
+                    Case ChipType.YM3812
+                        With chipInfo
+                            YM3812Chip = New YM3812.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM3812Chip)
+                            If .IsDual Then
+                                YM3812Chip2 = New YM3812.Chip(.Clock, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM3812Chip2)
+                            End If
+                        End With
 
-            If .YM2151Clock <> 0 Then
-                YM2151Chip = New YM2151.Chip(.YM2151Clock, extSampleClockFreq)
-                ActiveSoundChips.Add(YM2151Chip)
-                If .IsDualYM2151 Then
-                    YM2151Chip2 = New YM2151.Chip(.YM2151Clock, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM2151Chip2)
-                End If
-            End If
+                    Case ChipType.YM2612
+                        With chipInfo
+                            YM2612Chip = New YM2612.Chip(.Clock, extSampleClockFreq, Options.HighQualityYM2612)
+                            ActiveSoundChips.Add(YM2612Chip)
+                            If .IsDual Then
+                                YM2612Chip2 = New YM2612.Chip(.Clock, extSampleClockFreq, Options.HighQualityYM2612)
+                                ActiveSoundChips.Add(YM2612Chip2)
+                            End If
+                        End With
 
-            If .SegaPCMClock <> 0 Then
-                SegaPCMChip = New SegaPCM.Chip(.SegaPCMClock, extSampleClockFreq, .SegaPCMInterface)
-                ActiveSoundChips.Add(SegaPCMChip)
-                If .IsDualSegaPCM Then
-                    SegaPCMChip2 = New SegaPCM.Chip(.SegaPCMClock, extSampleClockFreq, .SegaPCMInterface)
-                    ActiveSoundChips.Add(SegaPCMChip2)
-                End If
-            End If
+                    Case ChipType.YM2151
+                        With chipInfo
+                            YM2151Chip = New YM2151.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM2151Chip)
+                            If .IsDual Then
+                                YM2151Chip2 = New YM2151.Chip(.Clock, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM2151Chip2)
+                            End If
 
-            If .YM2203Clock <> 0 Then
-                YM2203Chip = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
-                ActiveSoundChips.Add(YM2203Chip)
-                YM2149Chip = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
-                ActiveSoundChips.Add(YM2149Chip)
-                If VGMFile.IsDualYM2203 Then
-                    YM2203Chip2 = New YM2203.Chip(.YM2203Clock, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM2203Chip2)
-                    YM2149Chip2 = New YM2149.Chip(.YM2203Clock / 2, extSampleClockFreq)
-                    ActiveSoundChips.Add(YM2149Chip2)
-                End If
-            End If
+                        End With
 
-            If .RF5C68Clock <> 0 Then
-                RF5C68Chip = New RF5C68.Chip(.RF5C68Clock, extSampleClockFreq)
-            End If
+                    Case ChipType.YM2203
+                        With chipInfo
+                            YM2203Chip = New YM2203.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM2203Chip)
+                            YM2149Chip = New YM2149.Chip(.Clock / 2, extSampleClockFreq)
+                            ActiveSoundChips.Add(YM2149Chip)
+                            If .IsDual Then
+                                YM2203Chip2 = New YM2203.Chip(.Clock, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM2203Chip2)
+                                YM2149Chip2 = New YM2149.Chip(.Clock / 2, extSampleClockFreq)
+                                ActiveSoundChips.Add(YM2149Chip2)
+                            End If
+                        End With
 
-            If .RF5C164Clock <> 0 Then
-                RF5C164Chip = New RF5C164.Chip(.RF5C164Clock, extSampleClockFreq)
-            End If
+                    Case ChipType.SegaPCM
+                        Dim info As SegaPCMInfo = chipInfo
+                        With info
+                            SegaPCMChip = New SegaPCM.Chip(.Clock, extSampleClockFreq, .InterfaceRegister)
+                            ActiveSoundChips.Add(SegaPCMChip)
+                            If .IsDual Then
+                                SegaPCMChip2 = New SegaPCM.Chip(.Clock, extSampleClockFreq, .InterfaceRegister)
+                                ActiveSoundChips.Add(SegaPCMChip2)
+                            End If
+                        End With
 
-            If .C140Clock <> 0 Then
-                C140Chip = New C140.Chip(.C140Clock, 0)
-            End If
+
+                    Case ChipType.RF5C68_8bit, ChipType.RF5C68_16bit
+                        With chipInfo
+                            RF5C68Chip = New RF5C68.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(RF5C68Chip)
+                        End With
+
+                    Case ChipType.RF5C164_8bit, ChipType.RF5C164_16bit
+                        With chipInfo
+                            RF5C164Chip = New RF5C164.Chip(.Clock, extSampleClockFreq)
+                            ActiveSoundChips.Add(RF5C68Chip)
+                        End With
+
+                    Case ChipType.C140
+                        Dim info As C140Info = chipInfo
+                        With info
+                            C140Chip = New C140.Chip(.Clock, 0)
+                            'ActiveSoundChips.Add(C140Chip)
+                        End With
+
+
+                End Select
+            Next
 
         End With
 
@@ -186,7 +234,7 @@ Public MustInherit Class Exporter
 
         Dim progVal As Integer = 0
         Dim progMax As Integer = CommandList.Count
-        Dim progInc As Integer = progMax \ 100
+        Dim progInc As Integer = (progMax \ 100) + 1
         Dim progPct As Integer = 0
 
         For cmdIdx As Integer = 0 To CommandList.Count - 1
@@ -209,8 +257,11 @@ Public MustInherit Class Exporter
                         Case CommandType.GG_Stereo
                             ProcessGGStereo(cmd)
 
-                        Case CommandType.PSG
+                        Case CommandType.SN76489
                             ProcessPSG(cmd)
+
+                        Case CommandType.AY8910
+                            ProcessSSG(cmd)
 
                         Case CommandType.YM2413
                             ProcessYM2413(cmd)
@@ -337,6 +388,23 @@ Public MustInherit Class Exporter
 
         If IsChipAvailable(SN76489Chip) Then
             SN76489Chip.Write(value)
+        End If
+    End Sub
+
+    Protected Overridable Sub ProcessSSG(cmd As ChipCommand)
+        Dim chipIdx As Integer =
+            cmd.ChipIndex
+        Dim addr As SSG.RegAddr = cmd.Value(0)
+        Dim value As Byte = cmd.Value(1)
+
+        If chipIdx = 0 Then
+            If IsChipAvailable(YM2149Chip) Then
+                YM2149Chip.Write(addr, value)
+            End If
+        Else
+            If IsChipAvailable(YM2149Chip2) Then
+                YM2149Chip2.Write(addr, value)
+            End If
         End If
     End Sub
 
@@ -600,7 +668,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub PSG_FNumLoChanged(ByRef ch As PSG.PSGChannel, fnumLo As Byte) Handles SN76489Chip.FNumLoChanged
         With ch
             Dim fNote As Single =
-                PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                PSG.GetFNote(.FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details = $"Ch { .Index + 1}: FNum Lo Bits = 0x{fnumLo:X2}"
         End With
@@ -609,7 +677,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub PSG_FNumHiChanged(ByRef ch As PSG.PSGChannel, fnumHi As Byte) Handles SN76489Chip.FNumHiChanged
         With ch
             Dim fNote As Single =
-                PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                PSG.GetFNote(.FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details = $"Ch { .Index + 1}: FNum Hi Bits = 0x{fnumHi:X2}"
         End With
@@ -618,7 +686,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub PSG_FNumChanged(ByRef ch As PSG.PSGChannel) Handles SN76489Chip.FNumChanged
         With ch
             Dim fNote As Single =
-                PSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                PSG.GetFNote(.FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details &= $", FNum = { .FNum} ({fNote:0.000} Hz, {note.ToString})"
         End With
@@ -687,7 +755,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPLL_FNumLoChanged(ByRef ch As OPLL.OPLLChannel) Handles YM2413Chip.FNumLoChanged
         With ch
             Dim fnote As Single =
-                OPLL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPLL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fnote)
             Details = $"Ch { .Index + 1}: FNum Lo Bits = { .FNumLo} (FNum = { .FNum}); ({fnote:0.000} Hz, {note.ToString})"
         End With
@@ -696,7 +764,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPLL_SusKeyBlockFNumHiChanged(ByRef ch As OPLL.OPLLChannel) Handles YM2413Chip.SusKeyBlockFNumHiChanged
         With ch
             Dim fnote As Single =
-                OPLL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPLL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fnote)
             Details = $"Ch { .Index + 1}: Sus {If(.Sus, "ON", "OFF")}; Key {If(.Key, "ON", "OFF")}; Block = { .Block}, FNum Hi Bit = { .FNumHi} (FNum = { .FNum}); ({fnote:0.000} Hz, {note.ToString})"
 
@@ -712,7 +780,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPLL_FNumChanged(ByRef ch As OPLL.OPLLChannel) Handles YM2413Chip.FNumChanged
         With ch
             Dim fnote As Single =
-                OPLL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPLL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fnote)
             Details = $"Ch { .Index + 1}: FNum = { .FNum}; ({fnote:0.000} Hz, {note.ToString})"
         End With
@@ -884,7 +952,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPN_BlockFNumChanged(ByRef ch As OPN.OPNChannel) Handles YM2612Chip.BlockFNumChanged, YM2203Chip.BlockFNumChanged
         With ch
             Dim fNote As Single =
-                OPN.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPN.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details = $"Ch { .Index + 1}: Block = { .Block}, FNum = { .FNum} ({fNote:0.000} Hz, {note.ToString})"
         End With
@@ -900,7 +968,7 @@ Public MustInherit Class Exporter
         Dim fnum As UInteger =
             chip.Registers.Ch3SpFNum(opIdx)
         Dim fNote As Single =
-            OPN.GetFNote(block, fnum, chip.IntSampleClockFreq)
+            OPN.GetFNote(block, fnum, chip.SampleClockFreq)
         Dim note As New Note(fNote)
         Details = $"Ch 3 Op {opIdx + 1}: SP Mode Block = { block}, FNum = { fnum} ({fNote:0.000} Hz, {note.ToString})"
     End Sub
@@ -927,7 +995,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub SSG_FNumLoChanged(ByRef ch As SSG.SSGChannel, fnumLo As UInteger) Handles YM2149Chip.FNumLoChanged
         With ch
             Dim fnote As Single =
-                SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                SSG.GetFNote(.FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fnote)
             Details = $"SSG Ch {SSGChString(.Index)}: FNum Lo = {fnumLo}; FNum = { .FNum}; ({fnote:0.000} Hz, {note.ToString})"
         End With
@@ -936,7 +1004,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub SSG_FNumHiChanged(ByRef ch As SSG.SSGChannel, fnumHi As UInteger) Handles YM2149Chip.FNumHiChanged
         With ch
             Dim fnote As Single =
-                SSG.GetFNote(.FNum, .Chip.IntSampleClockFreq)
+                SSG.GetFNote(.FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fnote)
             Details = $"SSG Ch {SSGChString(.Index)}: FNum Hi = {fnumHi}; FNum = { .FNum}; ({fnote:0.000} Hz, {note.ToString})"
         End With
@@ -948,7 +1016,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub SSG_NoiseFNumChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.NoiseFNumChanged
         With chip
             Dim hz As Single =
-                SSG.GetFNote(.Registers.NoiseFNum, .IntSampleClockFreq)
+                SSG.GetFNote(.Registers.NoiseFNum, .SampleClockFreq)
             Details = $"SSG Noise FNum = { .Registers.NoiseFNum} ({hz}) Hz"
         End With
     End Sub
@@ -978,7 +1046,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub SSG_EnvFNumLoChanged(ByRef chip As SSG.Chip, fnumLo As UInteger) Handles YM2149Chip.EnvFNumLoChanged
         With chip.Registers
             Dim hz As Single =
-                SSG.GetEnvHz(.NoiseFNum, chip.IntSampleClockFreq)
+                SSG.GetEnvHz(.NoiseFNum, chip.SampleClockFreq)
             Details = $"SSG Env FNum Lo = {fnumLo}; Period = { .NoiseFNum} ({hz} Hz)"
         End With
     End Sub
@@ -986,13 +1054,13 @@ Public MustInherit Class Exporter
     Protected Overridable Sub SSG_EnvFNumHiChanged(ByRef chip As SSG.Chip, fnumHi As UInteger) Handles YM2149Chip.EnvFNumHiChanged
         With chip.Registers
             Dim hz As Single =
-                SSG.GetEnvHz(.NoiseFNum, chip.IntSampleClockFreq)
+                SSG.GetEnvHz(.NoiseFNum, chip.SampleClockFreq)
             Details = $"SSG Env FNum Hi = {fnumHi}; Period = { .NoiseFNum} ({hz} Hz)"
         End With
     End Sub
 
     Protected Overridable Sub SSG_EnvShapeChanged(ByRef chip As SSG.Chip) Handles YM2149Chip.EnvShapeChanged
-        With chip.Registers.Envelope
+        With chip.Envelope
             Details = $"SSG Env Shape = {If(.Cnt, "Cnt", "")}{If(.Att, ", Att", "")}{If(.Alt, ", Alt", "")}{If(.Hld, ", Hld", "")}"
         End With
     End Sub
@@ -1226,7 +1294,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPL_FNumLoChanged(ByRef ch As OPL.OPLChannel) Handles YM3526Chip.FNumLoChanged, YM3812Chip.FNumLoChanged
         With ch
             Dim fNote As Single =
-                OPL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details = $"Ch { .Index + 1}: FNum Lo Bits = { .FNumLo}; FNum = { .FNum} ({fNote:0.000} Hz, {note.ToString})"
         End With
@@ -1235,7 +1303,7 @@ Public MustInherit Class Exporter
     Protected Overridable Sub OPL_KeyOnBlockFNumHiChanged(ByRef ch As OPL.OPLChannel) Handles YM3526Chip.KeyOnBlockFNumHiChanged, YM3812Chip.KeyOnBlockFNumHiChanged
         With ch
             Dim fNote As Single =
-                OPL.GetFNote(.Block, .FNum, .Chip.IntSampleClockFreq)
+                OPL.GetFNote(.Block, .FNum, .Chip.SampleClockFreq)
             Dim note As New Note(fNote)
             Details = $"Ch { .Index + 1}: Key {If(.KeyOn, "ON", "OFF")}; Block = { .Block}; FNum Hi Bits = { .FNumHi}; FNum = { .FNum} ({fNote:0.000} Hz, {note.ToString})"
 
@@ -1351,9 +1419,9 @@ Public MustInherit Class Exporter
     Protected Overridable Sub RF5CChip_AddressIncrementChanged(ByRef ch As RF5C.Channel) Handles RF5C68Chip.AddressIncrementChanged, RF5C164Chip.AddressIncrementChanged
         With ch
             Dim Hz As Single =
-                    RF5C.GetSampleRateInHz(.AddrInc, .Chip.MasterClockFreq)
+                    RF5C.GetSampleRateInHz(.AddrInc, .Chip.InputClockFreq)
             Dim pct As Single =
-                    Hz / .Chip.IntSampleClockFreq
+                    Hz / .Chip.SampleClockFreq
             Details = $"Ch { .Index + 1} Sample Rate = 0x{ .AddrInc:X4} ({ Hz:F3} Hz) ({pct * 100:F3}% speed)"
         End With
     End Sub

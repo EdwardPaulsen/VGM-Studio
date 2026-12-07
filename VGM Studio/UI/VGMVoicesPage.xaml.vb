@@ -186,10 +186,10 @@ Class VGMVoicesPage
         'Play sound
         Dim clock As Integer
         With ViewModel.VGMFile
-            If .RF5C68Clock <> 0 Then
-                clock = .RF5C68Clock
-            ElseIf .RF5C164Clock <> 0 Then
-                clock = .RF5C164Clock
+            If .Chips(ChipType.RF5C68_8bit).Clock <> 0 Then
+                clock = .Chips(ChipType.RF5C68_8bit).Clock
+            ElseIf .Chips(ChipType.RF5C164_8bit).Clock <> 0 Then
+                clock = .Chips(ChipType.RF5C164_8bit).Clock
             End If
         End With
         Dim sampleRate As Integer = (clock / 384) * (ViewModel.RF5CVoiceSpeed / 100)
@@ -216,7 +216,7 @@ Class VGMVoicesPage
         Next
 
         'Play sound
-        Dim sampleRate As Integer = (ViewModel.VGMFile.SegaPCMClock / 128) * (ViewModel.SegaPCMVoiceSpeed / 100)
+        Dim sampleRate As Integer = (ViewModel.VGMFile.Chips(ChipType.SegaPCM).Clock / 128) * (ViewModel.SegaPCMVoiceSpeed / 100)
         Dim numChannels As Integer = 1
         Dim wf As New WAV.WAVFile(sampleRate, pcmData, numChannels)
         Using stream As New MemoryStream

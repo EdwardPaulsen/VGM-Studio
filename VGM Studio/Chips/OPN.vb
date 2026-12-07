@@ -684,7 +684,7 @@ Public Class OPN
         Sub New(index As Long, ByRef chip As Chip, ByRef ch As OPNChannel)
             Me.New(index)
 
-            MasterClockFreq = chip.MasterClockFreq
+            MasterClockFreq = chip.InputClockFreq
 
             Dim regs As OPNRegisters =
                 chip.Registers
@@ -724,13 +724,13 @@ Public Class OPN
                     With ch.Op(opIdx)
                         Ch3SpBlock(opIdx) = regs.Ch3SpBlock(opIdx)
                         Ch3SpFNum(opIdx) = regs.Ch3SpFNum(opIdx)
-                        Ch3SpHz(opIdx) = GetFNote(Ch3SpBlock(opIdx), Ch3SpFNum(opIdx), .DT, .Multi, chip.IntSampleClockFreq)
+                        Ch3SpHz(opIdx) = GetFNote(Ch3SpBlock(opIdx), Ch3SpFNum(opIdx), .DT, .Multi, chip.SampleClockFreq)
                     End With
                 Next
                 With ch
                     Ch3SpBlock(3) = .Block
                     Ch3SpFNum(3) = .FNum
-                    Ch3SpHz(3) = GetFNote(.Block, .FNum, .Op(3).DT, .Op(3).Multi, chip.IntSampleClockFreq)
+                    Ch3SpHz(3) = GetFNote(.Block, .FNum, .Op(3).DT, .Op(3).Multi, chip.SampleClockFreq)
                 End With
             Else
                 IsCh3Sp = False
@@ -798,6 +798,12 @@ Public Class OPN
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
+        Public Overrides ReadOnly Property InputClockDivider As UInteger
+            Get
+                Return FMPrescalerDivider
+            End Get
+        End Property
+
         Overrides ReadOnly Property OpCount As OpCountValue
             Get
                 Return OpCountValue.Four
@@ -819,15 +825,15 @@ Public Class OPN
 
         Public Overrides ReadOnly Property CyclesPerSlot As UInteger
             Get
-                Return FMPrescalerDivider
+                Return 1
             End Get
         End Property
 
-        Public Overrides ReadOnly Property SampleClockDivider As UInteger
-            Get
-                Return MyBase.SampleClockDivider * FMPrescalerDivider
-            End Get
-        End Property
+        'Public Overrides ReadOnly Property SampleClockDivider As UInteger
+        '    Get
+        '        Return MyBase.SampleClockDivider * FMPrescalerDivider
+        '    End Get
+        'End Property
 
         Protected _Registers As OPNRegisters
         ''' <summary>
@@ -876,7 +882,7 @@ Public Class OPN
 
         End Sub
 
-        Public Overrides Function Advance() As Boolean
+        Public Overrides Function Advance(cycles As ULong) As Boolean
             Return False
         End Function
 

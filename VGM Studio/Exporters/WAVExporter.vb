@@ -43,57 +43,60 @@ Public Class WAVExporter
         _Options = options
         sampleData = New List(Of Single)
 
-        If options.PSGEmu = PSGEmu.NukedYMPSG Then
-            If vgmfile.SN76489Clock <> 0 Then
-                NukedYMPSGChipState = New Nuked.YMPSG.ChipState
-                Nuked.YMPSG.Init(NukedYMPSGChipState, extSampleClockFreq, vgmfile.SN76489Clock)
-                Nuked.YMPSG.SetFilter(NukedYMPSGChipState, 3390)
-            End If
-        End If
+        For Each chipInfo As ChipInfo In vgmfile.Chips.Values
 
-        If options.OPNEmu = OPNEmu.NukedOPN2 Then
-            If vgmfile.YM2612Clock <> 0 Then
-                NukedOPN2ChipState = New Nuked.OPN2.ChipState
-                Nuked.OPN2.SetChipType(Nuked.OPN2.ChipMode.ym2612)
-                Nuked.OPN2.Reset(NukedOPN2ChipState, extSampleClockFreq, vgmfile.YM2612Clock)
-                Nuked.OPN2.SetFilter(NukedOPN2ChipState, 5894.6)
-                If vgmfile.IsDualYM2612 Then
-                    NukedOPN2ChipState2 = New Nuked.OPN2.ChipState
-                    Nuked.OPN2.Reset(NukedOPN2ChipState2, extSampleClockFreq, vgmfile.YM2612Clock)
-                    Nuked.OPN2.SetFilter(NukedOPN2ChipState2, 5894.6)
-                End If
-            End If
+            Select Case chipInfo.Type
+                Case ChipType.SN76489
+                    Select Case options.PSGEmu
+                        Case PSGEmu.NukedYMPSG
+                            Dim info As SN76489Info = chipInfo
+                            NukedYMPSGChipState = New Nuked.YMPSG.ChipState
+                            Nuked.YMPSG.Init(NukedYMPSGChipState, extSampleClockFreq, info.Clock)
+                            Nuked.YMPSG.SetFilter(NukedYMPSGChipState, 3390)
+                    End Select
 
-            If vgmfile.YM2203Clock <> 0 Then
-                NukedOPN2ChipState = New Nuked.OPN2.ChipState
-                Nuked.OPN2.SetChipType(Nuked.OPN2.ChipMode.ym3438)
-                Nuked.OPN2.Reset(NukedOPN2ChipState, extSampleClockFreq, vgmfile.YM2203Clock * 2)
-                Nuked.OPN2.SetFilter(NukedOPN2ChipState, 5894.6)
-                If vgmfile.IsDualYM2203 Then
-                    NukedOPN2ChipState2 = New Nuked.OPN2.ChipState
-                    Nuked.OPN2.Reset(NukedOPN2ChipState2, extSampleClockFreq, vgmfile.YM2203Clock * 2)
-                    Nuked.OPN2.SetFilter(NukedOPN2ChipState2, 5894.6)
-                End If
-            End If
-        End If
+                Case ChipType.YM2203, ChipType.YM2612, ChipType.YM2608, ChipType.YM2610
+                    Select Case options.OPNEmu
+                        Case OPNEmu.NukedOPN2
+                            NukedOPN2ChipState = New Nuked.OPN2.ChipState
+                            If chipInfo.Type = ChipType.YM2612 Then
+                                Nuked.OPN2.SetChipType(Nuked.OPN2.ChipMode.ym2612)
+                            Else
+                                Nuked.OPN2.SetChipType(Nuked.OPN2.ChipMode.ym3438)
+                            End If
+                            If chipInfo.Type = ChipType.YM2203 Then
+                                Nuked.OPN2.Reset(NukedOPN2ChipState, extSampleClockFreq, chipInfo.Clock * 2)
+                            Else
+                                Nuked.OPN2.Reset(NukedOPN2ChipState, extSampleClockFreq, chipInfo.Clock)
+                            End If
+                            Nuked.OPN2.SetFilter(NukedOPN2ChipState, 5894.6)
+                            If chipInfo.IsDual Then
+                                NukedOPN2ChipState2 = New Nuked.OPN2.ChipState
+                                If chipInfo.Type = ChipType.YM2203 Then
+                                    Nuked.OPN2.Reset(NukedOPN2ChipState2, extSampleClockFreq, chipInfo.Clock * 2)
+                                Else
+                                    Nuked.OPN2.Reset(NukedOPN2ChipState2, extSampleClockFreq, chipInfo.Clock)
+                                End If
+                            End If
+                    End Select
 
-        If vgmfile.YM2151Clock <> 0 Then
-            'NukedOPMChipState = New Nuked.OPM.ChipState
-            'Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, vgmfile.YM2151Clock)
-            'Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
-        End If
+                Case ChipType.YM2151
+                    'NukedOPMChipState = New Nuked.OPM.ChipState
+                    'Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, vgmfile.YM2151Clock)
+                    'Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
 
-        If vgmfile.RF5C68Clock <> 0 Then
-            RF5C68Chip?.Reset()
-        End If
+                Case ChipType.RF5C68_8bit, ChipType.RF5C68_16bit
+                    RF5C68Chip?.Reset()
 
-        If vgmfile.RF5C164Clock <> 0 Then
-            RF5C164Chip?.Reset()
-        End If
+                Case ChipType.RF5C164_8bit, ChipType.RF5C164_16bit
+                    RF5C164Chip?.Reset()
 
-        If vgmfile.SegaPCMClock <> 0 Then
-            SegaPCMChip?.Reset()
-        End If
+                Case ChipType.SegaPCM
+                    SegaPCMChip?.Reset()
+
+            End Select
+
+        Next
 
     End Sub
 
@@ -183,122 +186,125 @@ Public Class WAVExporter
         End If
 
         Dim samples(sampleCount - 1, 1) As Single
+        Dim mixedSamples(sampleCount - 1, 1) As Single
 
-        If SN76489Chip IsNot Nothing Then
+        'TODO: Change this so that is loops through active sound chips instead
+        For Each chipInfo As ChipInfo In VGMFile.Chips.Values
 
-            If Options.PSGEmu = PSGEmu.NukedYMPSG Then
-                Dim ym7101samples(sampleCount - 1) As Integer
-                Nuked.YMPSG.GenerateStream(NukedYMPSGChipState, ym7101samples, sampleCount)
-                For smpIdx As Integer = 0 To ym7101samples.GetUpperBound(0)
-                    For spkIdx As Integer = 0 To 1
-                        samples(smpIdx, spkIdx) += ym7101samples(smpIdx) / 16384
-                    Next
-                Next
+            Select Case chipInfo.Type
 
-            Else
-                Dim sn76489samples(sampleCount - 1, 1) As Single
-                SN76489Chip?.GenerateSamples(sn76489samples)
-                For smpIdx As Integer = 0 To sn76489samples.GetUpperBound(0)
-                    For spkIdx As Integer = 0 To 1
-                        samples(smpIdx, spkIdx) += sn76489samples(smpIdx, spkIdx) * 0.75
-                    Next
-                Next
-            End If
+                Case ChipType.SN76489
+                    Select Case Options.PSGEmu
+                        Case PSGEmu.NukedYMPSG
+                            Dim ym7101samples(sampleCount - 1) As Integer
+                            Nuked.YMPSG.GenerateStream(NukedYMPSGChipState, ym7101samples, sampleCount)
+                            For smpIdx As Integer = 0 To ym7101samples.GetUpperBound(0)
+                                For spkIdx As Integer = 0 To 1
+                                    mixedSamples(smpIdx, spkIdx) += ym7101samples(smpIdx) / 16384
+                                Next
+                            Next
+                        Case PSGEmu.Internal
+                            SN76489Chip?.GenerateSamples(samples)
+                            For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                                For spkIdx As Integer = 0 To 1
+                                    mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx) * 0.75
+                                Next
+                            Next
+                    End Select
 
-        End If
+                Case ChipType.YM2203, ChipType.YM2612, ChipType.YM2608, ChipType.YM2610
+                    Select Case Options.OPNEmu
+                        Case OPNEmu.NukedOPN2
+                            Dim dual As Boolean =
+                                chipInfo.IsDual
+                            Dim idx As Integer = 0
+                            Dim chip As Nuked.OPN2.ChipState
+                            Do
+                                Dim ym3438samples(sampleCount - 1, 1) As Integer
+                                chip = If(idx = 0, NukedOPN2ChipState, NukedOPN2ChipState2)
+                                Nuked.OPN2.GenerateStream(chip, ym3438samples, sampleCount)
+                                For smpIdx As Integer = 0 To ym3438samples.GetUpperBound(0)
+                                    For spkIdx As Integer = 0 To 1
+                                        mixedSamples(smpIdx, spkIdx) += ym3438samples(smpIdx, spkIdx) / If(YM2203Chip IsNot Nothing, 32767, 16383)
+                                    Next
+                                Next
+                                If dual Then
+                                    idx += 1
+                                    dual = False
+                                Else
+                                    Exit Do
+                                End If
+                            Loop
 
-        If YM2149Chip IsNot Nothing Then
-            Dim ym2149samples(sampleCount - 1, 1) As Single
-            YM2149Chip?.GenerateSamples(ym2149samples)
-            For smpIdx As Integer = 0 To ym2149samples.GetUpperBound(0)
-                For spkIdx As Integer = 0 To 1
-                    samples(smpIdx, spkIdx) += ym2149samples(smpIdx, spkIdx) * 0.75
-                Next
-            Next
-        End If
+                        Case OPNEmu.Internal
+                            'YM2612Chip?.GenerateSamples(samples)
+                            'For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                            '    For spkIdx As Integer = 0 To 1
+                            '        mixedSamples(smpIdx, spkIdx) += samples(smpIdx, i) * 0.5
+                            '    Next
+                            'Next
 
-        If YM2612Chip IsNot Nothing OrElse YM2203Chip IsNot Nothing Then
+                    End Select
 
-            If Options.OPNEmu = OPNEmu.NukedOPN2 Then
+                    If chipInfo.Type = ChipType.YM2203 Then
+                        YM2149Chip?.GenerateSamples(samples)
+                        For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                            For spkIdx As Integer = 0 To 1
+                                mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx) * 0.75
+                            Next
+                        Next
+                    End If
 
-                Dim dual As Boolean =
-                    VGMFile.IsDualYM2612 OrElse VGMFile.IsDualYM2203
-                Dim idx As Integer = 0
-                Dim chip As Nuked.OPN2.ChipState
-                Do
-                    Dim ym3438samples(sampleCount - 1, 1) As Integer
-                    chip = If(idx = 0, NukedOPN2ChipState, NukedOPN2ChipState2)
-                    Nuked.OPN2.GenerateStream(chip, ym3438samples, sampleCount)
-                    For smpIdx As Integer = 0 To ym3438samples.GetUpperBound(0)
+                Case ChipType.YM2151
+                    'NukedOPMChipState = New Nuked.OPM.ChipState
+                    'Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, vgmfile.YM2151Clock)
+                    'Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
+
+                Case ChipType.AY8910
+                    Dim ayInfo As AY8910Info = chipInfo
+                    Select Case ayInfo.AYType
+                        Case AYTypeValue.YM2149
+                            YM2149Chip?.GenerateSamples(samples)
+                            For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                                For spkIdx As Integer = 0 To 1
+                                    mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx) * 0.75
+                                Next
+                            Next
+                    End Select
+
+                Case ChipType.RF5C68_8bit, ChipType.RF5C68_16bit
+                    RF5C68Chip?.GenerateSamples(samples)
+                    For smpIdx As Integer = 0 To samples.GetUpperBound(0)
                         For spkIdx As Integer = 0 To 1
-                            samples(smpIdx, spkIdx) += ym3438samples(smpIdx, spkIdx) / If(YM2203Chip IsNot Nothing, 32767, 16383)
+                            mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx)
                         Next
                     Next
-                    If dual Then
-                        idx += 1
-                        dual = False
-                    Else
-                        Exit Do
-                    End If
-                Loop
 
-            Else
-                'Dim ym2612samples(sampleCount - 1, 1) As Single
-                'YM2612Chip?.DU.GenerateSamples(ym2612samples)
-                'For curSample As Integer = 0 To ym2612samples.GetUpperBound(0)
-                '    For i As Integer = 0 To 1
-                '        samples(curSample, i) += ym2612samples(curSample, i) * 0.5
-                '    Next
-                'Next
-            End If
+                Case ChipType.RF5C164_8bit, ChipType.RF5C164_16bit
+                    RF5C164Chip?.GenerateSamples(samples)
+                    For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                        For spkIdx As Integer = 0 To 1
+                            mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx)
+                        Next
+                    Next
 
-        End If
+                Case ChipType.SegaPCM
+                    SegaPCMChip?.GenerateSamples(samples)
+                    For smpIdx As Integer = 0 To samples.GetUpperBound(0)
+                        For spkIdx As Integer = 0 To 1
+                            mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx)
+                        Next
+                    Next
 
-        If YM2151Chip IsNot Nothing Then
-            'Dim opmSamples(sampleCount - 1, 1) As Integer
-            'Nuked.OPM.GenerateStream(NukedOPMChipState, opmSamples, sampleCount)
-            'For smpIdx As Integer = 0 To opmSamples.GetUpperBound(0)
-            '    For spkIdx As Integer = 0 To 1
-            '        samples(smpIdx, spkIdx) += opmSamples(smpIdx, spkIdx) / 262143
-            '    Next
-            'Next
-        End If
+            End Select
 
-        If RF5C68Chip IsNot Nothing Then
-            Dim rf5cSamples(sampleCount - 1, 1) As Single
-            RF5C68Chip?.GenerateSamples(rf5cSamples)
-            For smpIdx As Integer = 0 To rf5cSamples.GetUpperBound(0)
-                For spkIdx As Integer = 0 To 1
-                    samples(smpIdx, spkIdx) += rf5cSamples(smpIdx, spkIdx)
-                Next
-            Next
-        End If
-
-        If RF5C164Chip IsNot Nothing Then
-            Dim rf5cSamples(sampleCount - 1, 1) As Single
-            RF5C164Chip?.GenerateSamples(rf5cSamples)
-            For smpIdx As Integer = 0 To rf5cSamples.GetUpperBound(0)
-                For spkIdx As Integer = 0 To 1
-                    samples(smpIdx, spkIdx) += rf5cSamples(smpIdx, spkIdx)
-                Next
-            Next
-        End If
-
-        If SegaPCMChip IsNot Nothing Then
-            Dim spcmsamples(sampleCount - 1, 1) As Single
-            SegaPCMChip?.GenerateSamples(spcmsamples)
-            For smpIdx As Integer = 0 To spcmsamples.GetUpperBound(0)
-                For spkIdx As Integer = 0 To 1
-                    samples(smpIdx, spkIdx) += spcmsamples(smpIdx, spkIdx)
-                Next
-            Next
-        End If
+        Next
 
         'Interleave samples
         With sampleData
             For smpIdx As Integer = 0 To sampleCount - 1
                 For spkIdx As Integer = 0 To 1
-                    .Add(samples(smpIdx, spkIdx))
+                    .Add(mixedSamples(smpIdx, spkIdx))
                 Next
             Next
         End With

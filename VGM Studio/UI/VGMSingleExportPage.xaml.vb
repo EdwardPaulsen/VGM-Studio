@@ -35,11 +35,11 @@ Class VGMSingleExportPage
         ViewModel.PSGEmu = Settings.PSGEmu
         ViewModel.YM2612Emu = Settings.YM2612Emu
 
-        If ViewModel.VGMFile.SN76489Clock = 0 Then
+        If Not ViewModel.VGMFile.Chips.ContainsKey(ChipType.SN76489) Then
             PSGStackPanel.Visibility = Visibility.Collapsed
         End If
 
-        If ViewModel.VGMFile.YM2612Clock = 0 Then
+        If ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2612) Then
             YM2612StackPanel.Visibility = Visibility.Collapsed
         End If
     End Sub
