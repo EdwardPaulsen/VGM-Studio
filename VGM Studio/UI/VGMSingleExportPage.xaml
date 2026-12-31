@@ -53,19 +53,24 @@
                         </TextBlock>
                     </StackPanel>
                     <Label FontWeight="Bold" Margin="0,0,0,0" Content="Chip options"/>
-                    <StackPanel x:Name="PSGStackPanel" Orientation="Horizontal">
+                    <StackPanel x:Name="PSGStackPanel" Orientation="Horizontal" Visibility="Collapsed" d:Visibility="Visible">
                         <TextBlock Margin="10,0,0,0" VerticalAlignment="Center">
                             <Run Text ="PSG:"/>
                         </TextBlock>
                         <ComboBox x:Name="PSGEmuComboBox" Margin="10,0,0,0" ItemsSource="{Binding Path=PSGEmus}" SelectedValue="{Binding Path=PSGEmu}"/>
                     </StackPanel>
-                    <StackPanel x:Name = "YM2612StackPanel" Orientation="Horizontal">
+                    <StackPanel x:Name = "OPNStackPanel" Orientation="Horizontal" Visibility="Collapsed" d:Visibility="Visible">
                         <TextBlock Margin="10,0,0,0" VerticalAlignment="Center">
-                            <Run Text ="YM2612:"/>
+                            <Run Text ="OPN:"/>
                         </TextBlock>
-                        <ComboBox x:Name="YM2612EmuComboBox" Margin="10,0,0,0" ItemsSource="{Binding Path=YM2612Emus}" SelectedValue="{Binding Path=YM2612Emu}"/>
+                        <ComboBox x:Name="OPNEmuComboBox" Margin="10,0,0,0" ItemsSource="{Binding Path=OPNEmus}" SelectedValue="{Binding Path=OPNEmu}"/>
                     </StackPanel>
-
+                    <StackPanel x:Name = "OPMStackPanel" Orientation="Horizontal" Visibility="Collapsed" d:Visibility="Visible">
+                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center">
+                            <Run Text ="OPM:"/>
+                        </TextBlock>
+                        <ComboBox x:Name="OPMEmuComboBox" Margin="10,0,0,0" ItemsSource="{Binding Path=OPMEmus}" SelectedValue="{Binding Path=OPMEmu}"/>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

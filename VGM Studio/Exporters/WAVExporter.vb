@@ -1,4 +1,5 @@
-﻿Imports VGM_Studio.VGM
+﻿Imports System.CodeDom
+Imports VGM_Studio.VGM
 
 Public Class WavExportOptions
     Inherits ExportOptions
@@ -81,9 +82,9 @@ Public Class WAVExporter
                     End Select
 
                 Case ChipType.YM2151
-                    'NukedOPMChipState = New Nuked.OPM.ChipState
-                    'Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, vgmfile.YM2151Clock)
-                    'Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
+                    NukedOPMChipState = New Nuked.OPM.ChipState
+                    Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, chipInfo.Clock)
+                    Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
 
                 Case ChipType.RF5C68_8bit, ChipType.RF5C68_16bit
                     RF5C68Chip?.Reset()
@@ -136,12 +137,13 @@ Public Class WAVExporter
         Dim addr As Byte = cmd.Value(0)
         Dim value As Byte = cmd.Value(1)
 
-        If True Then 'Options.OPMEmu = OPMEmu.NukedOPM Then
-            'Nuked.OPM.WriteBuffered(NukedOPMChipState, 0, addr)
-            'Nuked.OPM.WriteBuffered(NukedOPMChipState, 1, value)
-        Else
-            'YM2151Chip?.Write(port, addr, value)
-        End If
+        Select Case Options.OPMEmu
+            Case OPMEmu.NukedOPM
+                Nuked.OPM.WriteBuffered(NukedOPMChipState, 0, addr)
+                Nuked.OPM.WriteBuffered(NukedOPMChipState, 1, value)
+            Case OPMEmu.Internal
+                'YM2151Chip?.Write(port, addr, value)
+        End Select
     End Sub
 
     Protected Overrides Sub ProcessYM2203(cmd As ChipCommand)
@@ -153,25 +155,31 @@ Public Class WAVExporter
             YM2149Chip?.Write(addr, value)
         End If
 
-        If Options.OPNEmu = OPNEmu.NukedOPN2 Then
-            Dim chip As Nuked.OPN2.ChipState =
-                If(cmd.ChipIndex = 0, NukedOPN2ChipState, NukedOPN2ChipState2)
-            Nuked.OPN2.WriteBuffered(chip, 0, cmd.Value(0))
-            Nuked.OPN2.WriteBuffered(chip, 1, cmd.Value(1))
-        End If
+        Select Case Options.OPNEmu
+            Case OPNEmu.NukedOPN2
+                Dim chip As Nuked.OPN2.ChipState =
+                    If(cmd.ChipIndex = 0, NukedOPN2ChipState, NukedOPN2ChipState2)
+                Nuked.OPN2.WriteBuffered(chip, 0, cmd.Value(0))
+                Nuked.OPN2.WriteBuffered(chip, 1, cmd.Value(1))
+
+            Case OPNEmu.Internal
+
+        End Select
+
     End Sub
 
     Protected Overrides Sub ProcessWriteFromDataBank()
         Dim data As Byte =
             DataBank(DataBankOffset)
 
-        If Options.OPNEmu = OPNEmu.NukedOPN2 Then
-            Nuked.OPN2.WriteBuffered(NukedOPN2ChipState, 0, OPN.RegAddr.DACData)
-            Nuked.OPN2.WriteBuffered(NukedOPN2ChipState, 1, data)
-        Else
-            'TODO: Fix this so it works with other types of data
-            YM2612Chip?.Write(0, OPN.RegAddr.DACData, data)
-        End If
+        Select Case Options.OPNEmu
+            Case OPNEmu.NukedOPN2
+                Nuked.OPN2.WriteBuffered(NukedOPN2ChipState, 0, OPN.RegAddr.PCMDataHi)
+                Nuked.OPN2.WriteBuffered(NukedOPN2ChipState, 1, data)
+            Case OPNEmu.Internal
+                'TODO: Fix this so it works with other types of data
+                YM2612Chip?.Write(0, OPN.RegAddr.PCMDataHi, data)
+        End Select
 
         DataBankOffset += 1
     End Sub
@@ -256,18 +264,41 @@ Public Class WAVExporter
                     End If
 
                 Case ChipType.YM2151
-                    'NukedOPMChipState = New Nuked.OPM.ChipState
-                    'Nuked.OPM.Reset(NukedOPMChipState, 0, extSampleClockFreq, vgmfile.YM2151Clock)
-                    'Nuked.OPM.SetFilter(NukedOPMChipState, 5894.6)
+                    Select Case Options.OPMEmu
+                        Case OPMEmu.NukedOPM
+                            Dim dual As Boolean =
+                                chipInfo.IsDual
+                            Dim idx As Integer = 0
+                            Dim chip As Nuked.OPM.ChipState
+                            Do
+                                Dim ym2151samples(sampleCount - 1, 1) As Integer
+                                chip = If(idx = 0, NukedOPMChipState, NukedOPMChipState2)
+                                Nuked.OPM.GenerateStream(chip, ym2151samples, sampleCount)
+                                For smpIdx As Integer = 0 To ym2151samples.GetUpperBound(0)
+                                    For spkIdx As Integer = 0 To 1
+                                        mixedSamples(smpIdx, spkIdx) += ym2151samples(smpIdx, spkIdx) / 16383
+                                    Next
+                                Next
+                                If dual Then
+                                    idx += 1
+                                    dual = False
+                                Else
+                                    Exit Do
+                                End If
+                            Loop
+
+                        Case OPMEmu.Internal
+
+                    End Select
 
                 Case ChipType.AY8910
                     Dim ayInfo As AY8910Info = chipInfo
                     Select Case ayInfo.AYType
-                        Case AYTypeValue.YM2149
+                        Case AYTypeValue.AY8910, AYTypeValue.YM2149
                             YM2149Chip?.GenerateSamples(samples)
                             For smpIdx As Integer = 0 To samples.GetUpperBound(0)
                                 For spkIdx As Integer = 0 To 1
-                                    mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx) * 0.75
+                                    mixedSamples(smpIdx, spkIdx) += samples(smpIdx, spkIdx) * 0.5
                                 Next
                             Next
                     End Select

@@ -30,6 +30,9 @@
 
     public class OPM
     {
+
+        #region "Tables"
+
         /* logsin table */
         public static readonly ushort[] logsinrom = [
             0x859, 0x6c3, 0x607, 0x58b, 0x52e, 0x4e4, 0x4a6, 0x471,
@@ -233,11 +236,21 @@
             0x7ff8, 0x7ffc, 0x7ffe, 0x7fff
         ];
 
+        #endregion
+
         public enum OPMFlags : uint
         {
             none = 0x00,
             ym2164 = 0x01,   /* YM2164(OPP) */
         };
+
+        // Buffered writes
+        public struct WriteBuf
+        {
+            public ulong time;
+            public byte port;
+            public byte data;
+        }
 
         public struct ChipState
         {
@@ -477,11 +490,12 @@
 
             // For buffered writes
             public ulong writebuf_samplecnt;
-            public uint writebuf_cur;
-            public uint writebuf_last;
-            public ulong writebuf_lasttime;
+            public uint writebuf_head;
+            public uint writebuf_tail;
+            public ulong writebuf_time;
+            public ulong writebuf_lastsample;
             public readonly ulong WRITEBUF_SIZE = 2048;
-            public readonly ulong WRITEBUF_DELAY = 36;
+            public readonly ulong WRITEBUF_DELAY = 32;
             public WriteBuf[] writebuf;
 
 
@@ -492,9 +506,13 @@
             public int samplecnt;
             public int[] oldsamples;
             public int[] samples;
-            public readonly int OUTPUT_FACTOR = 11;
-            public readonly int OUTPUT_FACTOR_F = 12;
+            public readonly int OUTPUT_FACTOR = 1;
+            public readonly int OUTPUT_FACTOR_F = 1;
+
+            // For low-pass filter
             public double FILTER_CUTOFF, FILTER_CUTOFF_I;
+            
+            // For muting
             public bool[] mute;
 
             public ChipState()
@@ -582,8 +600,7 @@
                 samples = new int[2];
                 mute = new bool[8];
 
-
-            FILTER_CUTOFF = 0.51229881578701075; // 5894.6 Hz single pole IIR low pass (NTSC)
+                FILTER_CUTOFF = 0.51229881578701075; // 5894.6 Hz single pole IIR low pass (NTSC)
                 FILTER_CUTOFF_I = (1 - FILTER_CUTOFF);
             }
         };
@@ -595,13 +612,6 @@
             sustain = 2,
             release = 3
         };
-
-        public struct WriteBuf
-        {
-            public ulong time;
-            public byte port;
-            public byte data;
-        }
 
         private static readonly bool use_filter = false;
 
@@ -2487,7 +2497,7 @@
                 chip.opp_tl[slot] = (ushort)(tl << 3);
         }
 
-        public static void Clock(ref ChipState chip, ref int?[] output, ref bool? sh1, ref bool? sh2, ref bool? so)
+        public static void Clock(ref ChipState chip, ref int[] output, ref bool? sh1, ref bool? sh2, ref bool? so)
         {
             Output(ref chip);
             DAC(ref chip);
@@ -2661,140 +2671,50 @@
         }
 
         /// <summary>
-        /// Sets the value for the low pass filter.
-        /// </summary>
-        /// <param name="chip">The chip to set the value for.</param>
-        /// <param name="cutoffFreq">The frequency at which to begin attenuation.</param>
-        public static void SetFilter(ref ChipState chip, float cutoffFreq)
-        {
-            // Equation is:
-            // ɑ = 2 - cos(2π*(fc/fs)) - √((2-cos(2π*(fc/fs))² - 1)
-            double omega_c = 2 * Math.PI * (cutoffFreq / (chip.clock / 144));
-            double cos_omega = Math.Cos(omega_c);
-            chip.FILTER_CUTOFF = 2 - cos_omega - Math.Sqrt(Math.Pow(2 - cos_omega, 2) - 1);
-            chip.FILTER_CUTOFF_I = 1 - chip.FILTER_CUTOFF;
-        }
-
-        /// <summary>
         /// Writes a single data byte to a buffer.
         /// </summary>
         /// <param name="chip">The chip to write to.</param>
         /// <param name="port">The port to write to. Use 0 for an address write and 1 for a data byte write.</param>
         /// <param name="data">The data to write.</param>
         /// <remarks>Use Write to make an immediate write.</remarks>
-        public static void WriteBuffered(ref ChipState chip, uint port, byte data)
+        public static void WriteBuffered(ref ChipState chip, byte port, byte data)
         {
-            ulong time1, time2;
-            int?[] buffer = new int?[2];
+            int[] output = new int[2];
             bool? sh1 = null, sh2 = null, so = null;
-            long skip;
 
-            if ((chip.writebuf[chip.writebuf_last].port & 0x02) != 0)
+            // If the ring buffer is full (tail slot is still occupied: bit 2 set),
+            // force-flush the oldest pending write by advancing the chip clock to catch up.
+            if ((chip.writebuf[chip.writebuf_tail].port & 0x04) != 0)
             {
-                Write(ref chip, (uint)(chip.writebuf[chip.writebuf_last].port & 0x01), chip.writebuf[chip.writebuf_last].data);
+                Write(ref chip, (uint)(chip.writebuf[chip.writebuf_tail].port & 0x01), chip.writebuf[chip.writebuf_tail].data);
 
-                chip.writebuf[chip.writebuf_last].port &= 0x01;
-                chip.writebuf_cur = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
-                skip = (long)(chip.writebuf[chip.writebuf_last].time - chip.writebuf_samplecnt);
-                if (skip < 0)
-                    skip = 0;
-                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_last].time;
+                // Advance the head index past the flushed entry
+                chip.writebuf_head = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
 
+                ulong skip = chip.writebuf[chip.writebuf_tail].time - chip.writebuf_samplecnt;
                 while (skip-- > 0)
-                {
-                    Clock(ref chip, ref buffer, ref sh1, ref sh2, ref so);
-                }
+                    Clock(ref chip, ref output, ref sh1, ref sh2, ref so);
+
+                // Sync the internal clock counter to the flushed write's timestamp
+                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_tail].time;
             }
 
-            chip.writebuf[chip.writebuf_last].port = (byte)((port & 0x01) | 0x02);
-            chip.writebuf[chip.writebuf_last].data = data;
+            // Store the new write at the tail, setting bit 2 (0x04) as the occupied flag
+            // and masking port to 1 bit (0 = Address, 1 = Data)
+            chip.writebuf[chip.writebuf_tail].port = (byte)((port & 0x01) | 0x04);
+            chip.writebuf[chip.writebuf_tail].data = data;
 
-            time1 = chip.writebuf_lasttime + chip.WRITEBUF_DELAY;
-            time2 = chip.writebuf_samplecnt;
+            ulong time1 = chip.writebuf_lastsample + chip.WRITEBUF_DELAY; // +32 OPM clocks
+            ulong time2 = chip.writebuf_samplecnt;
 
             if (time1 < time2)
-            {
                 time1 = time2;
-            }
 
-            chip.writebuf[chip.writebuf_last].time = time1;
-            chip.writebuf_lasttime = time1;
-            chip.writebuf_last = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
-        }
+            chip.writebuf[chip.writebuf_tail].time = time1;
+            chip.writebuf_lastsample = time1;
 
-        static void GenerateResampled(ref ChipState chip, ref int[] buf)
-        {
-            uint i, j;
-            int?[] buffer = new int?[2];
-            //bool mute;
-            bool? sh1 = null, sh2 = null, so = null;
-
-            while (chip.samplecnt >= chip.rateratio)
-            {
-                for (i = 0; i < 2; i++)
-                {
-                    chip.oldsamples[i] = chip.samples[i];
-                }
-                chip.samples[0] = chip.samples[1] = 0;
-
-                for (i = 0; i < 32; i++)
-                {
-                    Clock(ref chip, ref buffer, ref sh1, ref sh2, ref so);
-
-                    if (i == 0)
-                    {
-                        for (j = 0; j < 2; j++)
-                        {
-                            if (buffer[j] != 0) {
-                                int foo = 0;
-                        }
-                            chip.samples[j] += (int)buffer[j];
-                        }
-                    }
-
-                    while (chip.writebuf[chip.writebuf_cur].time <= chip.writebuf_samplecnt)
-                    {
-                        if ((chip.writebuf[chip.writebuf_cur].port & 0x02) == 0)
-                        {
-                            break;
-                        }
-                        chip.writebuf[chip.writebuf_cur].port &= 0x01;
-
-                        Write(ref chip, 
-                            chip.writebuf[chip.writebuf_cur].port, 
-                            chip.writebuf[chip.writebuf_cur].data);
-
-                        chip.writebuf_cur = (uint)((chip.writebuf_cur + 1) % chip.WRITEBUF_SIZE);
-                    }
-                    chip.writebuf_samplecnt++;
-                }
-
-                //// Low pass filter
-                //if (!use_filter)
-                //{
-                //    for (i = 0; i < 2; i++)
-                //    {
-                //        chip.samples[i] *= chip.OUTPUT_FACTOR;
-                //    }
-                //}
-                //else
-                //{
-                //    for (i = 0; i < 2; i++)
-                //    {
-                //        chip.samples[i] = (int)(chip.oldsamples[i] + chip.FILTER_CUTOFF_I * (chip.samples[i] * chip.OUTPUT_FACTOR_F - chip.oldsamples[i]));
-                //    }
-                //}
-
-                chip.samplecnt -= (int)chip.rateratio;
-            }
-
-            // Resample
-            for (i = 0; i < 2; i++)
-            {
-                buf[i] = (int)((chip.oldsamples[i] * (chip.rateratio - chip.samplecnt) + chip.samples[i] * chip.samplecnt) / chip.rateratio);
-            }
-
-            chip.samplecnt += 1 << chip.RSM_FRAC;
+            // Advance the tail index of the ring buffer
+            chip.writebuf_tail = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
         }
 
         /// <summary>
@@ -2802,30 +2722,91 @@
         /// </summary>
         /// <param name="chip">The chip to generate samples from</param>
         /// <param name="samples">A 2-dimensional array for holding samples. The first dimension holds the samples, and the second dimension specifies the channel (0 = left and 1 = right).</param>
-        /// <param name="numsamples">The number of samples to generate.</param>
+        /// <param name="numSamples">The number of samples to generate.</param>
         /// <remarks>This routine advances the clock automatically.</remarks>
         public static void GenerateStream(ref ChipState chip, ref int[,] samples, uint numsamples)
         {
-            uint i, j;
             int[] buffer = new int[2];
 
-            for (i = 0; i < numsamples; i++)
+            for (uint smpIdx = 0; smpIdx < numsamples; smpIdx++)
             {
                 GenerateResampled(ref chip, ref buffer);
 
-                for (j = 0; j < 2; j++)
-                {
-                    samples[i, j] = buffer[j];
-                }
+                for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                    samples[smpIdx, spkIdx] = buffer[spkIdx];
             }
         }
+
+        static void GenerateResampled(ref ChipState chip, ref int[] buffer)
+        {
+            int[] output = new int[2];
+            bool? sh1 = null, sh2 = null, so = null;
+
+            while (chip.samplecnt >= chip.rateratio)
+            {
+
+                for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                    chip.oldsamples[spkIdx] = chip.samples[spkIdx];
+
+                chip.samples[0] = chip.samples[1] = 0;
+
+                // 1. Advance 32 operator slots (1 full sample frame = 64 master clocks)
+                for (uint cycleIdx = 0; cycleIdx < 32; cycleIdx++)
+                {
+                    bool mute = chip.mute[chip.cycles & 7];
+                    
+                    Clock(ref chip, ref output, ref sh1, ref sh2, ref so);
+
+                    if (!mute)
+                    {
+                        for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                            chip.samples[spkIdx] += output[spkIdx];
+                    }
+
+                    while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
+                    {
+                        if ((chip.writebuf[chip.writebuf_head].port & 0x04) == 0)
+                            break;
+
+                        // YM2151 uses a 1-bit port mask (0 = Address, 1 = Data)
+                        chip.writebuf[chip.writebuf_head].port &= 0x01;
+
+                        Write(ref chip, chip.writebuf[chip.writebuf_head].port, chip.writebuf[chip.writebuf_head].data);
+
+                        chip.writebuf_head = (uint)((chip.writebuf_head + 1) % chip.WRITEBUF_SIZE);
+                    }
+                    chip.writebuf_samplecnt++;
+                }
+
+                // Capture the latched stereo DAC output after all 32 slots finish
+                for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                    chip.samples[spkIdx] = output[spkIdx];
+
+                // Apply output scaling / Low-pass filter
+                // Note: OPM output is 16-bit signed PCM directly from the YM3012 DAC,
+                if (use_filter)
+                {
+                    for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                        chip.samples[spkIdx] = (int)(chip.oldsamples[spkIdx] + chip.FILTER_CUTOFF_I * (chip.samples[spkIdx] * chip.OUTPUT_FACTOR_F - chip.oldsamples[spkIdx]));
+                }
+
+                chip.samplecnt -= (int)chip.rateratio;
+            }
+
+            // Resample (box filter / linear interpolation)
+            for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                buffer[spkIdx] = (int)((chip.oldsamples[spkIdx] * (chip.rateratio - chip.samplecnt) + chip.samples[spkIdx] * chip.samplecnt) / chip.rateratio);
+
+            chip.samplecnt += 1 << chip.RSM_FRAC;
+        }
+
 
         public static void Reset(ref ChipState chip, uint flags, uint rate, uint clock)
         {
             uint i;
             uint rateratio = chip.rateratio;
             chip.opp = (flags & (uint)OPMFlags.ym2164) != 0;
-            int?[] output = null;
+            int[] output = {0,0};
             bool? sh1 = null, sh2 = null, so = null;
 
             SetIC(ref chip, true);
@@ -2848,6 +2829,21 @@
         }
 
         /// <summary>
+        /// Sets the value for the low pass filter.
+        /// </summary>
+        /// <param name="chip">The chip to set the value for.</param>
+        /// <param name="cutoffFreq">The frequency at which to begin attenuation.</param>
+        public static void SetFilter(ref ChipState chip, float cutoffFreq)
+        {
+            // Equation is:
+            // ɑ = 2 - cos(2π*(fc/fs)) - √((2-cos(2π*(fc/fs))² - 1)
+            double omega_c = 2 * Math.PI * (cutoffFreq / (chip.clock / 64));
+            double cos_omega = Math.Cos(omega_c);
+            chip.FILTER_CUTOFF = 2 - cos_omega - Math.Sqrt(Math.Pow(2 - cos_omega, 2) - 1);
+            chip.FILTER_CUTOFF_I = 1 - chip.FILTER_CUTOFF;
+        }
+
+        /// <summary>
         /// Sets a mask for muting individual channels.
         /// </summary>
         /// <param name="chip">The chip to set the mask for.</param>
@@ -2855,22 +2851,16 @@
         /// <remarks>A value of 0x00 enables all channels, and 0xFF mutes all channels.</remarks>
         public static void SetMute(ref ChipState chip, uint mute)
         {
-            int i;
-            for (i = 0; i < 8; i++)
-            {
-                chip.mute[i] = ((mute >> i) & 1) == 1;
-            }
+            for (int chIdx = 0; chIdx < 8; chIdx++)
+                chip.mute[chIdx] = ((mute >> chIdx) & 1) == 1;
         }
- 
-    
-    }
 
+    }
 
     public class YM2151
     {
 
 
     }
-
 
 }

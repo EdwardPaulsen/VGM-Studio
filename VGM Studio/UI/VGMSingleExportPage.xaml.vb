@@ -26,21 +26,32 @@ Class VGMSingleExportPage
         If HasBeenPopulated Then Exit Sub
         ViewModel.StartExport()
         HasBeenPopulated = True
+
         ViewModel.MidiTempos = CreateSortedBPMList()
         If ViewModel.MidiTempos.Count > 0 Then
             ViewModel.MidiTempo = ViewModel.MidiTempos(0)
             BpmComboBox.SelectedValue = ViewModel.MidiTempo
         End If
-        ViewModel.SampleRateScale = Settings.SampleRateScale
-        ViewModel.PSGEmu = Settings.PSGEmu
-        ViewModel.YM2612Emu = Settings.YM2612Emu
 
-        If Not ViewModel.VGMFile.Chips.ContainsKey(ChipType.SN76489) Then
-            PSGStackPanel.Visibility = Visibility.Collapsed
+        ViewModel.SampleRateScale = Settings.SampleRateScale
+
+        ViewModel.PSGEmu = Settings.PSGEmu
+        If ViewModel.VGMFile.Chips.ContainsKey(ChipType.AY8910) OrElse
+            ViewModel.VGMFile.Chips.ContainsKey(ChipType.SN76489) Then
+            PSGStackPanel.Visibility = Visibility.Visible
         End If
 
-        If ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2612) Then
-            YM2612StackPanel.Visibility = Visibility.Collapsed
+        ViewModel.OPNEmu = Settings.OPNEmu
+        If ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2203) OrElse
+            ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2608) OrElse
+            ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2610) OrElse
+            ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2612) Then
+            OPNStackPanel.Visibility = Visibility.Visible
+        End If
+
+        ViewModel.OPMEmu = Settings.OPMEmu
+        If ViewModel.VGMFile.Chips.ContainsKey(ChipType.YM2151) Then
+            OPMStackPanel.Visibility = Visibility.Visible
         End If
     End Sub
 
@@ -116,7 +127,7 @@ Class VGMSingleExportPage
                         .HighQualityYM2612 = False,
                         .SampleRateScale = ViewModel.SampleRateScale,
                         .PSGEmu = ViewModel.PSGEmu,
-                        .OPNEmu = ViewModel.YM2612Emu
+                        .OPNEmu = ViewModel.OPNEmu
                     }
                     fileName = .FileName
                     Export(fileName, options)
@@ -365,7 +376,7 @@ Public Class ExportPageViewModel
 
     Public ReadOnly Property PSGEmus As WAVExporter.PSGEmu() =
         {WAVExporter.PSGEmu.Internal, WAVExporter.PSGEmu.NukedYMPSG}
-    Private _PSGEmu As WAVExporter.PSGEmu = WAVExporter.PSGEmu.NukedYMPSG
+    Private _PSGEmu As WAVExporter.PSGEmu = Settings.PSGEmu
     Public Property PSGEmu As WAVExporter.PSGEmu
         Get
             Return _PSGEmu
@@ -378,16 +389,31 @@ Public Class ExportPageViewModel
         End Set
     End Property
 
-    Public ReadOnly Property YM2612Emus As WAVExporter.OPNEmu() =
+    Public ReadOnly Property OPNEmus As WAVExporter.OPNEmu() =
         {WAVExporter.OPNEmu.Internal, WAVExporter.OPNEmu.NukedOPN2}
-    Private _YM2612Emu As WAVExporter.OPNEmu = WAVExporter.OPNEmu.NukedOPN2
-    Public Property YM2612Emu As WAVExporter.OPNEmu
+    Private _OPNEmu As WAVExporter.OPNEmu = Settings.OPNEmu
+    Public Property OPNEmu As WAVExporter.OPNEmu
         Get
-            Return _YM2612Emu
+            Return _OPNEmu
         End Get
         Set(value As WAVExporter.OPNEmu)
-            _YM2612Emu = value
-            Settings.YM2612Emu = value
+            _OPNEmu = value
+            Settings.OPNEmu = value
+            Settings.Save()
+            NotifyPropertyChanged()
+        End Set
+    End Property
+
+    Public ReadOnly Property OPMEmus As WAVExporter.OPMEmu() =
+        {WAVExporter.OPMEmu.Internal, WAVExporter.OPMEmu.NukedOPM}
+    Private _OPMEmu As WAVExporter.OPMEmu = Settings.OPMEmu
+    Public Property OPMEmu As WAVExporter.OPNEmu
+        Get
+            Return _OPMEmu
+        End Get
+        Set(value As WAVExporter.OPNEmu)
+            _OPMEmu = value
+            Settings.OPMEmu = value
             Settings.Save()
             NotifyPropertyChanged()
         End Set

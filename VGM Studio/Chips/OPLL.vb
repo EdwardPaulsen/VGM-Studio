@@ -56,7 +56,7 @@ Public Class OPLL
             (fnum << block) >> 1
 
         'Apply Multi
-        inc *= multiTable(multi) 'If(multi = 0, inc >> 1, inc * multi)
+        'inc *= multiTable(multi)
 
         Return inc
     End Function
@@ -255,7 +255,7 @@ Public Class OPLL
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 4
             End Get
@@ -287,11 +287,11 @@ Public Class OPLL
             End Get
         End Property
 
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 4
-            End Get
-        End Property
+        'Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+        '    Get
+        '        Return 1
+        '    End Get
+        'End Property
 
 
         Protected _Registers As OPLLRegisters
@@ -346,13 +346,13 @@ Public Class OPLL
             UserInst = New OPLLInstrument(Me)
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            Return False
-        End Function
+        Public Overrides Sub Clock()
 
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+        End Sub
+
+        Public Overrides Sub Reset()
+
+        End Sub
 
         Public Function Read(addr As Byte) As Byte
             Return 0

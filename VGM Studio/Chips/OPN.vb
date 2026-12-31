@@ -10,25 +10,9 @@ Public Class OPN
 
 #Region "Constants"
 
-    '' Operator count per voice
-    'Public Const Op_Count As UInteger = 4
-
-    ''Channel count
-    'Public Const Ch_Count As UInteger = 6 'This is 3 for YM2203
-
-    '' Total slots cycles per slot
-    'Public Const Total_Op_Slots As UInteger = Op_Count * Ch_Count
-
-    '' Clock cycles per slot
-    'Public Const Cycles_Per_Slot As UInteger = 1
-
-    '' FM prescaler divider
-    'Public Const FM_Prescaler_Divider As UInteger = 6 'Selectable on YM2203, YM2608 and YM2610/B
-
-    '' Sample clock frequencies 
-    'Public Const Sample_Clock_Divider As ULong = Total_Op_Slots * Cycles_Per_Slot * FM_Prescaler_Divider
-
-    ' Decibels per TL step
+    ''' <summary>
+    ''' Decibels per TL step
+    ''' </summary>
     Public Const dB_Per_TL_Step As Single = 0.75
 
 #End Region
@@ -119,46 +103,132 @@ Public Class OPN
 
     Public Enum RegAddr As Byte
         'Global registers
-        Test21 = &H21                       'LSI test data
-        LFOEn_LFOFreq = &H22                'LFO enable; frequency set
-        TimerAHi = &H24                     'High bits of timer A
-        TimerALo = &H25                     'Low bits of timer A
-        TimerB = &H26                       'Timer B
-        Ch3Mode_Reset_Enable_Load = &H27    'Set mode of channel 3; reset timer overflow flags; enable timer IRQs; load/start timers
-        KeyOn = &H28                        'Slot on/off; channel selection
-        DACData = &H2A                      'DAC data write (YM2612 ONLY)
-        DACEn = &H2B                        'DAC enable (YM2612 ONLY)
-        Test2C = &H2C                       'LSI test data (YM2612 ONLY?)
-        ClockDividerOneSixth = &H2D         'Set FM clock divider to 1/6 and SSG clock divider to 1/4 (YM2203 and YM2608 ONLY)
-        ClockDividerOneThird = &H2E         'Set FM clock divider to 1/3 and SSG clock divider to 1/2 (YM2203 and YM2608 ONLY)
-        ClockDividerOneHalf = &H2F          'Set FM clock divider to 1/2 and SSG clock divider to 1/1 (YM2203 and YM2608 ONLY)
+        ''' <summary>
+        ''' LSI test data.
+        ''' </summary>
+        Test21 = &H21
+        ''' <summary>
+        ''' LFO enable; frequency set.
+        ''' </summary>
+        LFOEn_LFOFreq = &H22
+        ''' <summary>
+        ''' High bits of timer A.
+        ''' </summary>
+        TimerAHi = &H24
+        ''' <summary>
+        ''' Low bits of timer A.
+        ''' </summary>
+        TimerALo = &H25
+        ''' <summary>
+        ''' Timer B.
+        ''' </summary>
+        TimerB = &H26
+        ''' <summary>
+        ''' Set mode of channel 3; reset timer overflow flags; enable timer IRQs; load/start timers.
+        ''' </summary>
+        Ch3Mode_Reset_Enable_Load = &H27
+        ''' <summary>
+        ''' Slot on/off; channel selection.
+        ''' </summary>
+        KeyOn = &H28
+        ''' <summary>
+        ''' Top 8 bits of 9-bit PCM data.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        PCMDataHi = &H2A
+        ''' <summary>
+        ''' Replace FM channel 6 output with 9-bit PCM data from <see cref="PCMDataHi"/> and <see cref="RegDataMask.Test2C_PCMDataLo"/>.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        PCMEn = &H2B
+        ''' <summary>
+        ''' LSI test data.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY?)</remarks>
+        Test2C = &H2C
+        ''' <summary>
+        ''' Set FM clock divider to 1/6 and SSG clock divider to 1/4.
+        ''' </summary>
+        ''' <remarks>(YM2203 and YM2608 ONLY)</remarks>
+        ClockDividerOneSixth = &H2D
+        ''' <summary>
+        ''' 'Set FM clock divider to 1/3 and SSG clock divider to 1/2.
+        ''' </summary>
+        ''' <remarks>(YM2203 and YM2608 ONLY)</remarks>
+        ClockDividerOneThird = &H2E
+        ''' <summary>
+        ''' Set FM clock divider to 1/2 and SSG clock divider to 1/1.
+        ''' </summary>
+        ''' <remarks>(YM2203 and YM2608 ONLY)</remarks>
+        ClockDividerOneHalf = &H2F
 
         'Operator registers
-        DT_Multi = &H30                     'Frequency detune; phase multiplier
-        TL = &H40                           'Total attenuation level
-        KS_AR = &H50                        'Key scale; attack rate
-        AM_DR = &H60                        'Amplitude modulation; decay rate
-        SR = &H70                           'Sustain rate
-        SL_RR = &H80                        'Sustain level; release rate
-        SSG_EG = &H90                       'Sound source generator-type envelope control
+        ''' <summary>
+        ''' Phase detune; phase multiplier.
+        ''' </summary>
+        DT_Multi = &H30
+        ''' <summary>
+        ''' Total attenuation level.
+        ''' </summary>
+        TL = &H40
+        ''' <summary>
+        ''' Key scale; attack rate.
+        ''' </summary>
+        KS_AR = &H50
+        ''' <summary>
+        ''' Amplitude modulation; decay rate.
+        ''' </summary>
+        AM_DR = &H60
+        ''' <summary>
+        ''' Sustain rate.
+        ''' </summary>
+        SR = &H70
+        ''' <summary>
+        ''' Sustain level; release rate.
+        ''' </summary>
+        SL_RR = &H80
+        ''' <summary>
+        ''' Sound source generator-type envelope generator control.
+        ''' </summary>
+        SSG_EG = &H90
 
         'Channel registers
-        FNumLo = &HA0                       'Low bits of of FNum
-        Block_FNumHi = &HA4                 'Octave; high bits of FNum
-        Ch3SpFNumLo = &HA8                  'Low bits of channel 3 special mode FNum
-        Ch3SpBlock_FNumHi = &HAC            'Octave; high bits of channel 3 special mode FNum
-        FB_Con = &HB0                       'Self feedback level; operator connection/algorithm
-        LR_AMS_PMS = &HB4                   'Stereo output control; amplitude and phase modulation sensitivity
+        ''' <summary>
+        ''' Low 8 bits of of 11-bit FNum.
+        ''' </summary>
+        FNumLo = &HA0
+        ''' <summary>
+        ''' Block (octave); high 3 bits of 11-bit FNum.
+        ''' </summary>
+        Block_FNumHi = &HA4
+        ''' <summary>
+        ''' Low 8 bits of 11-bit channel 3 special mode FNum.
+        ''' </summary>
+        Ch3SpFNumLo = &HA8
+        ''' <summary>
+        ''' Block (octave) of channel 3 special mode; high 3 bits of 11-bit channel 3 special mode FNum.
+        ''' </summary>
+        Ch3SpBlock_FNumHi = &HAC
+        ''' <summary>
+        ''' Self feedback level; operator connection (algorithm).
+        ''' </summary>
+        FB_Con = &HB0
+        ''' <summary>
+        ''' Stereo output control; amplitude and phase modulation sensitivity.
+        ''' </summary>
+        LR_AMS_PMS = &HB4
     End Enum
 
     Public Enum RegDataMask As Byte
         'Global registers
-        Test21SerialDataSelect = &B_10000000
-        Test21ReadStatusMode = &B_01000000
-        Test21EGMode = &B_00100000
-        Test21InvertDACOutput = &B_00010000
-        Test21MuteAll = &B_00001000
-        Test21TimerTurbo = &B_00000100
+        Test21_ReadoutByteSelect = &B_10000000
+        Test21_EnableTestReadout = &B_01000000
+        Test21_FreezeEG = &B_00100000
+        Test21_InvertOperatorMSB = &B_00010000
+        Test21_FreezePG = &B_00001000
+        Test21_FastTimers = &B_00000100
+        Test21_LFOTestControl = &B_00000100
+        Test21_ReadBit14Select = &B_00000100
 
         LFOEn = &B_00001000
         LFOFreq = &B_00000111
@@ -182,8 +252,15 @@ Public Class OPN
         Port = &B_00000100
         Ch = &B_00000011
 
-        DACData = &B_11111111
-        DACEn = &B_10000000
+        PCMDataHi = &B_11111111
+        PCMEn = &B_10000000
+
+        Test2C_TestPinDir = &B_10000000
+        Test2C_TestPinInputMode = &B_01000000
+        Test2C_DACOverride = &B_00100000
+        Test2C_ReadSource = &B_00010000
+        Test2C_PCMDataLo = &B_00001000
+        Test2C_NC = &B_00000111
 
         'Operator registers
         DT = &B_01110000
@@ -258,7 +335,10 @@ Public Class OPN
     Public Enum Ch3Mode As Byte
         Normal = 0
         Special = 1
-        CSM = 2         'Composite sinusoidal modeling mode for speech synthesis
+        ''' <summary>
+        ''' Composite sinusoidal modeling mode for speech synthesis
+        ''' </summary>
+        CSM = 2
         Illegal = 3
     End Enum
 
@@ -400,9 +480,9 @@ Public Class OPN
     Public Shared ReadOnly FMAlgorithmTable As UInteger(,,) =
     {
         {
-            {1, 1, 1, 1, 1, 1, 1, 1}, '/* OP1_0 */
-            {1, 1, 1, 1, 1, 1, 1, 1}, '/* OP1_1 */
-            {0, 0, 0, 0, 0, 0, 0, 0}, '/* OP2 */
+            {1, 1, 1, 1, 1, 1, 1, 1}, '/* OP1_0         */
+            {1, 1, 1, 1, 1, 1, 1, 1}, '/* OP1_1         */
+            {0, 0, 0, 0, 0, 0, 0, 0}, '/* OP2           */
             {0, 0, 0, 0, 0, 0, 0, 0}, '/* Last operator */
             {0, 0, 0, 0, 0, 0, 0, 0}, '/* Last operator */
             {0, 0, 0, 0, 0, 0, 0, 1}  '/* Out           */
@@ -437,46 +517,178 @@ Public Class OPN
 
 #Region "Classes"
     Public Class OPNRegisters
-        Public Test21SerialDataSelect As Boolean
-        Public Test21ReadStatusMode As Boolean
-        Public Test21EGMode As Boolean
-        Public Test21InvertDACOutput As Boolean
-        Public Test21MuteAll As Boolean
-        Public Test21TimerTurbo As Boolean
-        Public Test21Bit1 As Boolean
-        Public Test21Bit0 As Boolean
-        Public LFOEn As Boolean
-        Public LFOFreq As Byte
-        Public TimerAHi As Byte
-        Public TimerALo As Byte
-        Public TimerA As UInteger
-        Public TimerB As Byte
-        Public Ch3Mode As Ch3Mode
-        Public TimerBReset As Boolean
-        Public TimerAReset As Boolean
-        Public TimerBEnable As Boolean
-        Public TimerAEnable As Boolean
-        Public TimerBLoad As Boolean
-        Public TimerALoad As Boolean
-        Public KeyOn As Byte
-        Public Port As Byte
-        Public Ch As Byte
-        Public DACData As UShort       '(YM2612 ONLY)
-        Public DACEn As Boolean        '(YM2612 ONLY)
-        Public Test2CBit7 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit6 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit5 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit4 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit3 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit2 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit1 As Boolean   '(YM2612 ONLY)
-        Public Test2CBit0 As Boolean   '(YM2612 ONLY)
+        ''' <summary>
+        ''' Choose with byte of the 16-bit test word is read when $21:6 is active.
+        ''' </summary>
+        ''' <remarks>0 = MSB; 1 = LSB</remarks>
+        Public Test21_ReadoutByteSelect As Boolean
+        ''' <summary>
+        ''' Replaces the normal staus register (Busy, Overflow A/B) on CPU rads with internal operator or channel sample data.
+        ''' </summary>
+        Public Test21_EnableTestReadout As Boolean
+        ''' <summary>
+        ''' Stops envelope counter writebacks, locking operator attenuation levels in place.
+        ''' </summary>
+        Public Test21_FreezeEG As Boolean
+        ''' <summary>
+        ''' Inverts the sign/most significant bit of operator outputs (commonly nicknamed the "ugly bit" for the harsh distortion it produces).
+        ''' </summary>
+        Public Test21_InvertOperatorMSB As Boolean
+        ''' <summary>
+        ''' Stops phase register writebacks, locking all operators at their current phase angle.
+        ''' </summary>
+        Public Test21_FreezePG As Boolean
+        ''' <summary>
+        ''' Steps Timers A and B once every internal clock cycle instead of once per output sample (24× faster).
+        ''' </summary>
+        Public Test21_FastTimers As Boolean
+        ''' <summary>
+        ''' Alters internal LFO clocking/behavior for factory testing.
+        ''' </summary>
+        Public Test21_LFOTestControl As Boolean
+        ''' <summary>
+        ''' Selects which of two internal signals appears on bit 14 of the 16-bit test readout.
+        ''' </summary>
+        Public Test21_ReadBit14Select As Boolean
 
+        ''' <summary>
+        ''' Enable LFO (low-frequency oscillator).
+        ''' </summary>
+        Public LFOEn As Boolean
+        ''' <summary>
+        ''' Frequency (period) of the LFO (low-frequency oscillator).
+        ''' </summary>
+        Public LFOFreq As Byte
+
+        ''' <summary>
+        ''' High 8 bits of 10-bit Timer A.
+        ''' </summary>
+        Public TimerAHi As Byte
+        ''' <summary>
+        ''' Low 2 bits of 10-bit Timer A.
+        ''' </summary>
+        Public TimerALo As Byte
+        ''' <summary>
+        ''' Timer A (10 bits).
+        ''' </summary>
+        Public TimerA As UInteger
+        ''' <summary>
+        ''' Timer B (8 bits).
+        ''' </summary>
+        Public TimerB As Byte
+
+        ''' <summary>
+        ''' Channel 3 mode (see <see cref="Ch3Mode"/>).
+        ''' </summary>
+        Public Ch3Mode As Ch3Mode
+
+        ''' <summary>
+        ''' Reset Timer B.
+        ''' </summary>
+        Public TimerBReset As Boolean
+        ''' <summary>
+        ''' Reset Timer A.
+        ''' </summary>
+        Public TimerAReset As Boolean
+        ''' <summary>
+        ''' Enable Timer B.
+        ''' </summary>
+        Public TimerBEnable As Boolean
+        ''' <summary>
+        ''' Enable Timer A.
+        ''' </summary>
+        Public TimerAEnable As Boolean
+        ''' <summary>
+        ''' Load Timer B.
+        ''' </summary>
+        Public TimerBLoad As Boolean
+        ''' <summary>
+        ''' Load Timer A.
+        ''' </summary>
+        Public TimerALoad As Boolean
+
+        ''' <summary>
+        ''' Key (Slot) On/Off.
+        ''' </summary>
+        ''' <remarks>Slots can be enabled independently in Channel 3 special mode.</remarks>
+        Public KeyOn As Byte
+        ''' <summary>
+        ''' Port (part) of the chip to which a Key On/Off is sent.
+        ''' </summary>
+        ''' <remarks>0 is for channels 1–3; 1 is for channels 4–6 (NOT YM2203).</remarks>
+        Public Port As Byte
+        ''' <summary>
+        ''' Channel for Key On/Off.
+        ''' </summary>
+        ''' <remarks>A value of 3 is invalid/undefined.</remarks>
+        Public Ch As Byte
+
+        ''' <summary>
+        ''' High 8 bits of PCM data.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        Public PCMDataHi As Byte
+        ''' <summary>
+        ''' Full 9-bit PCM data.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        Public PCMData As UShort
+        ''' <summary>
+        ''' Replace FM channel 6 output with 9-bit PCM data from <see cref="PCMDataHi"/> and <see cref="RegDataMask.Test2C_PCMDataLo"/>.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        Public PCMEn As Boolean
+
+        ''' <summary>
+        ''' Test pin direction.
+        ''' </summary>
+        ''' <remarks>0 = output; 1 = input; (YM2612 ONLY)</remarks>
+        Public Test2C_TestPinDir As Boolean
+        ''' <summary>
+        ''' Selects between two internal diagnostic input paths when <see cref="Test2C_TestPinDir"/> is <c>True</c>.
+        ''' </summary>
+        Public Test2C_TestPinInputMode As Boolean
+        ''' <summary>
+        ''' Replace Each FM channel (except 5)'s output with PCM output.
+        ''' </summary>
+        Public Test2C_DACOverride As Boolean
+        ''' <summary>
+        ''' Selects what appears on the test read bus when test readout is enabled via $21:6
+        ''' </summary>
+        ''' <remarks>0 = 14-bit operator output; 1 = 9-bit channel output; (YM2612 ONLY)</remarks>
+        Public Test2C_ReadSource As Boolean
+        ''' <summary>
+        ''' Low bit of PCM data.
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        Public Test2C_PCMDataLo As Byte
+        ''' <summary>
+        ''' Not connected / ignored
+        ''' </summary>
+        ''' <remarks>(YM2612 ONLY)</remarks>
+        Public Test2C_NC As Byte
+
+        ''' <summary>
+        ''' Low 8 bits of 11-bit channel 3 special mode FNum.
+        ''' </summary>
         Public Ch3SpFNumLo(2) As Byte
-        Public Ch3SpBlockFnumHiDelayed(2) As Byte
+        ''' <summary>
+        ''' Block (octave) of channel 3 special mode.
+        ''' </summary>
         Public Ch3SpBlock(2) As Byte
+        ''' <summary>
+        '''  High 3 bits of 11-bit channel 3 special mode FNum.
+        ''' </summary>
         Public Ch3SpFNumHi(2) As Byte
+        ''' <summary>
+        ''' Full 11-bit FNum of channel 3 in special mode.
+        ''' </summary>
         Public Ch3SpFNum(2) As UInteger
+
+        ''' <summary>
+        ''' Buffer for Block and high 3 bits of 11-bit FNum.
+        ''' </summary>
+        Public BlockFnumHiDelayed As Byte
 
         Public ReadOnly chip As Chip
         Sub New(ByRef chip As Chip)
@@ -486,18 +698,53 @@ Public Class OPN
     End Class
 
     Public Class OPNChannel
+        ''' <summary>
+        ''' Low 8 bits of of 11-bit FNum.
+        ''' </summary>
         Public FNumLo As Byte
-        Public BlockFnumHiDelayed As Byte
+        ''' <summary>
+        ''' Block (octave).
+        ''' </summary>
         Public Block As Byte
+        ''' <summary>
+        ''' High 3 bits of 11-bit FNum.
+        ''' </summary>
         Public FNumHi As Byte
+        ''' <summary>
+        ''' FNum (11 bits)
+        ''' </summary>
         Public FNum As UInteger
+
+        ''' <summary>
+        ''' Self feedback level (3 bits).
+        ''' </summary>
         Public FB As Byte
+        ''' <summary>
+        ''' Operator connection (algorithm) (3 bits).
+        ''' </summary>
         Public Con As Byte
+
+        ''' <summary>
+        ''' Enable left speaker output.
+        ''' </summary>
         Public L As Boolean
+        ''' <summary>
+        ''' Enable right speaker output.
+        ''' </summary>
         Public R As Boolean
+
+        ''' <summary>
+        ''' Amplitude modulation sensitivity (2 bits).
+        ''' </summary>
         Public AMS As Byte
+        ''' <summary>
+        ''' Phase modulation sensitivity (3 bits).
+        ''' </summary>
         Public PMS As Byte
 
+        ''' <summary>
+        ''' Channel output (14-bit signed).
+        ''' </summary>
         Public Output As UInteger
 
         Public ReadOnly Op(3) As OPNOp
@@ -527,25 +774,68 @@ Public Class OPN
     End Class
 
     Public Class OPNOp
+        ''' <summary>
+        ''' Phase detune (3 bits).
+        ''' </summary>
         Public DT As Byte
+        ''' <summary>
+        ''' Phase multiplier (4 bits).
+        ''' </summary>
         Public Multi As Byte
+
+        ''' <summary>
+        ''' Total attenuation level (7 bits).
+        ''' </summary>
         Public TL As Byte
+        ''' <summary>
+        ''' Sustain level (3 bits).
+        ''' </summary>
         Public SL As Byte
+        ''' <summary>
+        ''' Key scale (2 bits).
+        ''' </summary>
         Public KS As Byte
+        ''' <summary>
+        ''' Attack rate (5 bits).
+        ''' </summary>
         Public AR As Byte
+        ''' <summary>
+        ''' Decay rate (5 bits).
+        ''' </summary>
         Public DR As Byte
+        ''' <summary>
+        ''' Sustain rate (5 bits).
+        ''' </summary>
         Public SR As Byte
+        ''' <summary>
+        ''' Release rate (4 bits).
+        ''' </summary>
         Public RR As Byte
+
+        ''' <summary>
+        ''' Enable amplitude modulation.
+        ''' </summary>
         Public AM As Boolean
+
         Public SSG_EG_Cnt As Boolean
         Public SSG_EG_Att As Boolean
         Public SSG_EG_Alt As Boolean
         Public SSG_EG_Hld As Boolean
 
-        Public PhaseInc As UInteger
-        Public PhaseCounter As UInteger
+        ''' <summary>
+        ''' Phase generator increment value (20 bits)
+        ''' </summary>
+        Public PG_Inc As UInteger
+        ''' <summary>
+        ''' Phase generator counter (20 bits).
+        ''' </summary>
+        Public PG_Counter As UInteger
 
+        ''' <summary>
+        ''' Operator output (14-bit signed).
+        ''' </summary>
         Public Output As UInteger
+
         Public ReadOnly Property IsCarrier() As Boolean
             Get
                 Dim con As Byte =
@@ -798,7 +1088,7 @@ Public Class OPN
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return FMPrescalerDivider
             End Get
@@ -814,6 +1104,9 @@ Public Class OPN
         ''' <summary>
         ''' Divides the master clock.
         ''' </summary>
+        ''' <remarks>
+        ''' The YM2203 and YM2608 can write to registers $2D, $2E, or $2F to select FM/SSG dividers of 6/4 (default), 3/2, or 2/1. All other OPN chips are fixed at 6/4.
+        ''' </remarks>
         Public Property FMPrescalerDivider As Integer
             Get
                 Return _FMPrescalerDivider
@@ -823,15 +1116,9 @@ Public Class OPN
             End Set
         End Property
 
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 1
-            End Get
-        End Property
-
-        'Public Overrides ReadOnly Property SampleClockDivider As UInteger
+        'Public Overrides ReadOnly Property CyclesPerSlot As UInteger
         '    Get
-        '        Return MyBase.SampleClockDivider * FMPrescalerDivider
+        '        Return 1
         '    End Get
         'End Property
 
@@ -882,17 +1169,79 @@ Public Class OPN
 
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            Return False
-        End Function
+        Public Overrides Sub Clock()
+            Dim chIdx, opIdx As Byte
 
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+            chIdx = Slot Mod FMChannelCount
+            opIdx = Slot \ 6
+            'Swap ops 2 and 3
+            opIdx = ((opIdx And 1) << 1) Or ((opIdx >> 1) And 1)
+
+            'Stage A: Envelope Generator (EG)
+            '1. Check Key-On/Key-Off
+
+            '2. (Every third sample) Update attenuation
+            Dim advEG As Boolean = False
+            Static egCycle As Byte = 0
+            Const egClockDivider As Byte = 3
+
+            advEG = egCycle = 0
+            egCycle = (egCycle + 1) Mod egClockDivider
+
+
+
+            '3. Output total attenuation
+
+            'Stage B: Phase Generator (PG)
+            '1. Get FNum and Block; Apply LFO PMS
+            '2. Calculate phase increment based on Block, DT1 and MUL
+            '3. Increment PG counter
+
+            'Stage C: Modulation and operator input routing
+            '- Self-feedback for op 1 OR
+            '- Get output from preceding op according to algorithm
+
+            'Stage D: Calculate operator sine and attenuation
+            '1. Log-sine lookup
+            '2. Sum attenuation
+            '3. Exponent table lookup
+            '4. Apply sign bit and truncate to 14-bit signed
+
+            'Stage E: Accumulate channels and output to DAC
+            '1. Accumulate carriers
+            '2. Channel 6 DAC override
+            '3. Panning and ladder effect
+
+            StepSlot()
+
+        End Sub
+
+        Public Overrides Sub Reset()
+
+        End Sub
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0
         End Function
+
+        Private _latchedBank As Byte
+        Private _latchedAddr As Byte
+        Private _pendingBank As Byte
+        Private _pendingAddr As Byte
+        Private _pendingData As Byte
+        Private _isWritePending As Boolean
+        Private _busyCounter As Byte
+
+        ''' <summary>
+        ''' Perform a single bus write cycle.
+        ''' </summary>
+        ''' <param name="a0">Pin A0: 0 = Latch register address; 1 = Write register data</param>
+        ''' <param name="a1">Pin A1: 0 = Bank 0 (Globals = Ch 1–3); 1 = Bank 1 (Ch 4–6)</param>
+        ''' <param name="data">8-bit value on data lines D0:D7.</param>
+        Public Sub WriteBus(a0 As Byte, a1 As Byte, data As Byte)
+
+        End Sub
+
 
         ''' <summary>
         ''' Writes a byte of data to a specified address.
@@ -907,14 +1256,14 @@ Public Class OPN
                 With _Registers
                     Select Case addr
                         Case RegAddr.Test21
-                            .Test21SerialDataSelect = (value And RegDataMask.Test21SerialDataSelect) <> 0
-                            .Test21ReadStatusMode = (value And RegDataMask.Test21ReadStatusMode) <> 0
-                            .Test21EGMode = (value And RegDataMask.Test21EGMode) <> 0
-                            .Test21InvertDACOutput = (value And RegDataMask.Test21InvertDACOutput) <> 0
-                            .Test21MuteAll = (value And RegDataMask.Test21MuteAll) <> 0
-                            .Test21TimerTurbo = (value And RegDataMask.Test21TimerTurbo) <> 0
-                            .Test21Bit1 = (value And &B_00000010) <> 0
-                            .Test21Bit0 = (value And &B_00000001) <> 0
+                            .Test21_ReadoutByteSelect = (value And RegDataMask.Test21_ReadoutByteSelect) <> 0
+                            .Test21_EnableTestReadout = (value And RegDataMask.Test21_EnableTestReadout) <> 0
+                            .Test21_FreezeEG = (value And RegDataMask.Test21_FreezeEG) <> 0
+                            .Test21_InvertOperatorMSB = (value And RegDataMask.Test21_InvertOperatorMSB) <> 0
+                            .Test21_FreezePG = (value And RegDataMask.Test21_FreezePG) <> 0
+                            .Test21_FastTimers = (value And RegDataMask.Test21_FastTimers) <> 0
+                            .Test21_LFOTestControl = (value And &B_00000010) <> 0
+                            .Test21_ReadBit14Select = (value And &B_00000001) <> 0
                             RaiseEvent Test21Changed(Me)
                         Case RegAddr.LFOEn_LFOFreq
                             .LFOEn = (value And RegDataMask.LFOEn) <> 0
@@ -966,39 +1315,31 @@ Public Class OPN
                             Else
                                 Return False
                             End If
-                        Case RegAddr.DACData '(YM2612 ONLY)
+                        Case RegAddr.PCMDataHi '(YM2612 ONLY)
                             If ChipType = ChipType.YM2612 Then
-                                .DACData = (.DACData And &B_00000000_1) Or (CUShort(value) << 1)
-                                RaiseEvent DACDataChanged(Me)
+                                .PCMDataHi = value And RegDataMask.PCMDataHi
+                                .PCMData = (.PCMData And &B_00000000_1) Or (CUShort(.PCMDataHi) << 1)
+                                RaiseEvent PCMDataChanged(Me)
                             Else
                                 Return False
                             End If
-                        Case RegAddr.DACEn '(YM2612 ONLY)
+                        Case RegAddr.PCMEn '(YM2612 ONLY)
                             If ChipType = ChipType.YM2612 Then
-                                .DACEn = (value And RegDataMask.DACEn) <> 0
-                                RaiseEvent DACEnChanged(Me)
+                                .PCMEn = (value And RegDataMask.PCMEn) <> 0
+                                RaiseEvent PCMEnChanged(Me)
                             Else
                                 Return False
                             End If
                         Case RegAddr.Test2C '(YM2612 ONLY?)
-                            .Test2CBit7 = (value And &B_10000000) <> 0
-                            .Test2CBit6 = (value And &B_01000000) <> 0
-
-                            'Alters panning behavior of all channels except 5
-                            .Test2CBit5 = (value And &B_00100000) <> 0
-
-                            .Test2CBit4 = (value And &B_00010000) <> 0
-
-                            'Lowest bit of DAC data
-                            .Test2CBit3 = (value And &B_00001000) <> 0
-                            .DACData = (.DACData And &B_11111111_0) Or If(.Test2CBit3, 1, 0)
-                            RaiseEvent DACDataChanged(Me)
-
-                            .Test2CBit2 = (value And &B_00000100) <> 0
-                            .Test2CBit1 = (value And &B_00000010) <> 0
-                            .Test2CBit0 = (value And &B_00000001) <> 0
+                            .Test2C_TestPinDir = (value And RegDataMask.Test2C_TestPinDir) <> 0
+                            .Test2C_TestPinInputMode = (value And RegDataMask.Test2C_TestPinInputMode) <> 0
+                            .Test2C_DACOverride = (value And RegDataMask.Test2C_DACOverride) <> 0
+                            .Test2C_ReadSource = (value And RegDataMask.Test2C_ReadSource) <> 0
+                            .Test2C_PCMDataLo = (value And RegDataMask.Test2C_PCMDataLo) >> 3
+                            .PCMData = (.PCMData And &B_11111111_0) Or .Test2C_PCMDataLo
+                            RaiseEvent PCMDataChanged(Me)
+                            .Test2C_NC = value And RegDataMask.Test2C_NC
                             RaiseEvent Test2CChanged(Me)
-
                         Case Else
                             Return False
                     End Select
@@ -1067,13 +1408,13 @@ Public Class OPN
                     With Channel(chIdx)
                         Select Case addr And &HFC
                             Case RegAddr.FNumLo
-                                .Block = (.BlockFnumHiDelayed And RegDataMask.Block) >> 3
-                                .FNumHi = .BlockFnumHiDelayed And RegDataMask.FNumHi
+                                .Block = (_Registers.BlockFnumHiDelayed And RegDataMask.Block) >> 3
+                                .FNumHi = _Registers.BlockFnumHiDelayed And RegDataMask.FNumHi
                                 .FNumLo = value And RegDataMask.FNumLo
                                 .FNum = (CUInt(.FNumHi) << 8) Or .FNumLo
                                 RaiseEvent BlockFNumChanged(ch)
                             Case RegAddr.Block_FNumHi
-                                .BlockFnumHiDelayed = value
+                                _Registers.BlockFnumHiDelayed = value
                                 RaiseEvent BlockFNumHiChanged(ch)
                             Case RegAddr.Ch3SpFNumLo, RegAddr.Ch3SpBlock_FNumHi
                                 Dim opIdx As Integer
@@ -1088,13 +1429,13 @@ Public Class OPN
                                 With _Registers
                                     Select Case addr And &HFC
                                         Case RegAddr.Ch3SpFNumLo
-                                            .Ch3SpBlock(opIdx) = (.Ch3SpBlockFnumHiDelayed(opIdx) And RegDataMask.Block) >> 3
-                                            .Ch3SpFNumHi(opIdx) = .Ch3SpBlockFnumHiDelayed(opIdx) And RegDataMask.FNumHi
+                                            .Ch3SpBlock(opIdx) = (_Registers.BlockFnumHiDelayed And RegDataMask.Block) >> 3
+                                            .Ch3SpFNumHi(opIdx) = _Registers.BlockFnumHiDelayed And RegDataMask.FNumHi
                                             .Ch3SpFNumLo(opIdx) = value And RegDataMask.FNumLo
                                             .Ch3SpFNum(opIdx) = (CUInt(.Ch3SpFNumHi(opIdx)) << 8) Or .Ch3SpFNumLo(opIdx)
                                             RaiseEvent Ch3SpBlockFNumChanged(Me, opIdx)
                                         Case RegAddr.Ch3SpBlock_FNumHi
-                                            _Registers.Ch3SpBlockFnumHiDelayed(opIdx) = value
+                                            _Registers.BlockFnumHiDelayed = value
                                             RaiseEvent Ch3SpBlockFNumHiChanged(Me, opIdx)
                                     End Select
                                 End With
@@ -1123,7 +1464,17 @@ Public Class OPN
         End Function
 
         Protected Overrides Sub CalculateOutput()
-            Throw New NotImplementedException()
+            Output = {0, 0}
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                With Channel(chIdx)
+                    .CalculateOutput()
+                    For spkIdx As Integer = 0 To 1
+                        'If LROutput(chIdx, spkIdx) Then
+                        '    Output(spkIdx) += .Output * AttenOutput(.Atten) * 0.25
+                        'End If
+                    Next
+                End With
+            Next
         End Sub
 
 #End Region
@@ -1140,8 +1491,8 @@ Public Class OPN
         Public Event TimerBChanged(ByRef chip As Chip)
         Public Event Ch3ModeResetEnableLoadChanged(ByRef chip As Chip)
         Public Event KeyOnChanged(ByRef chip As Chip)
-        Public Event DACDataChanged(ByRef chip As Chip) '(YM2612 ONLY)
-        Public Event DACEnChanged(ByRef chip As Chip) '(YM2612 ONLY)
+        Public Event PCMDataChanged(ByRef chip As Chip) '(YM2612 ONLY)
+        Public Event PCMEnChanged(ByRef chip As Chip) '(YM2612 ONLY)
         Public Event Test2CChanged(ByRef chip As Chip) '(YM2612 ONLY)
         Public Event FMClockDividerChanged(ByRef chip As Chip) '(YM2203 ONLY?)
 

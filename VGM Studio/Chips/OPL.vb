@@ -253,7 +253,7 @@ Public Class OPL
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 4
             End Get
@@ -277,11 +277,11 @@ Public Class OPL
             End Get
         End Property
 
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 4
-            End Get
-        End Property
+        'Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+        '    Get
+        '        Return 1 '4
+        '    End Get
+        'End Property
 
         Protected _Registers As OPLRegisters
         ''' <summary>
@@ -329,13 +329,13 @@ Public Class OPL
 
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            Return False
-        End Function
+        Public Overrides Sub Clock()
 
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+        End Sub
+
+        Public Overrides Sub Reset()
+
+        End Sub
 
         Public Shadows Function Read(addr As Byte) As Byte
             Return 0
@@ -576,6 +576,12 @@ End Class
 Public Class OPL3
     Public MustInherit Class Chip : Inherits OPL2.Chip
 
+        Public Overrides ReadOnly Property InputClockDivider As Double
+            Get
+                Return 8
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 2
@@ -611,11 +617,11 @@ Public Class OPL3
             End Get
         End Property
 
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 8
-            End Get
-        End Property
+        'Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+        '    Get
+        '        Return 8
+        '    End Get
+        'End Property
 
         Sub New(masterClockFreq As Long, extSampleClockFreq As Long, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Single = 5894.6)
             MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
@@ -627,6 +633,13 @@ End Class
 
 Public Class OPL4
     Public MustInherit Class Chip : Inherits OPL3.Chip : Implements IPCMChip
+
+        Public Overrides ReadOnly Property InputClockDivider As Double
+            Get
+                Return 21.33
+            End Get
+        End Property
+
 
         Public ReadOnly Property PCMChannelCount As UInteger Implements IPCMChip.PCMChannelCount
             Get

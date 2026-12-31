@@ -63,11 +63,11 @@
 
             // For buffered writes
             public ulong writebuf_samplecnt;
-            public uint writebuf_cur;
-            public uint writebuf_last;
-            public ulong writebuf_lasttime;
+            public uint writebuf_head;
+            public uint writebuf_tail;
+            public ulong writebuf_lastsample;
             public readonly ulong WRITEBUF_SIZE = 2048;
-            public readonly ulong WRITEBUF_DELAY = 8;
+            public readonly ulong WRITEBUF_DELAY = 32;
             public WriteBuf[] writebuf;
 
 
@@ -108,16 +108,14 @@
         /// <param name="chip">The chip to initialize.</param>
         public static void Init(ref ChipState chip, uint rate, uint clock)
         {
-            uint i;
-            uint rateratio = chip.rateratio;
-
             SetIC(ref chip, 1);
 
-            for (i = 0; i < 16; i++)
-            {
+            for (uint cycleIdx = 0; cycleIdx < 16; cycleIdx++)
                 Clock(ref chip);
-            }
+            
             SetIC(ref chip, 0);
+
+            uint rateratio = chip.rateratio;
 
             if (rate != 0 && clock != 0)
             {
@@ -126,10 +124,7 @@
                 chip.rateratio = (uint)((((ulong)16 * rate) << chip.RSM_FRAC) / clock);
             }
             else
-            {
                 chip.rateratio = rateratio;
-            }
-
         }
 
         /// <summary>
@@ -165,35 +160,32 @@
         /// <remarks>Use Write to make an immediate write.</remarks>
         public static void WriteBuffered(ref ChipState chip, byte data)
         {
-            ulong time1, time2;
-            ulong skip;
-
-            if (chip.writebuf[chip.writebuf_last].stat)
+            if (chip.writebuf[chip.writebuf_tail].stat)
             {
-                Write(ref chip, chip.writebuf[chip.writebuf_last].data);
+                Write(ref chip, chip.writebuf[chip.writebuf_tail].data);
 
-                chip.writebuf_cur = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
-                skip = chip.writebuf[chip.writebuf_last].time - chip.writebuf_samplecnt;
-                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_last].time;
+                chip.writebuf_head = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
+                
+                ulong skip = chip.writebuf[chip.writebuf_tail].time - chip.writebuf_samplecnt;
                 while (skip-- > 0)
-                {
                     Clock(ref chip);
-                }
+
+                // Update the sample count to the current write time
+                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_tail].time;
             }
 
-            chip.writebuf[chip.writebuf_last].stat = true;
-            chip.writebuf[chip.writebuf_last].data = data;
-            time1 = chip.writebuf_lasttime + chip.WRITEBUF_DELAY;
-            time2 = chip.writebuf_samplecnt;
+            chip.writebuf[chip.writebuf_tail].stat = true;
+            chip.writebuf[chip.writebuf_tail].data = data;
+            
+            ulong time1 = chip.writebuf_lastsample + chip.WRITEBUF_DELAY;
+            ulong time2 = chip.writebuf_samplecnt;
 
             if (time1 < time2)
-            {
                 time1 = time2;
-            }
 
-            chip.writebuf[chip.writebuf_last].time = time1;
-            chip.writebuf_lasttime = time1;
-            chip.writebuf_last = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
+            chip.writebuf[chip.writebuf_tail].time = time1;
+            chip.writebuf_lastsample = time1;
+            chip.writebuf_tail = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
         }
 
         /// <summary>
@@ -547,50 +539,45 @@
         /// <remarks>This routine advances the clock automatically.</remarks>
         public static void GenerateStream(ref ChipState chip, ref int[] samples, uint numsamples)
         {
-            uint i, j;
             int buffer = 0;
 
-            for (i = 0; i < numsamples; i++)
+            for (uint smpIdx = 0; smpIdx < numsamples; smpIdx++)
             {
                 GenerateResampled(ref chip, ref buffer);
-                samples[i] = buffer;
+                samples[smpIdx] = buffer;
             }
         }
 
-        protected static void GenerateResampled(ref ChipState chip, ref int buf)
+        protected static void GenerateResampled(ref ChipState chip, ref int buffer)
         {
-            uint i;
-            float out0;
-
             while (chip.samplecnt >= chip.rateratio)
             {
                 chip.oldsample = chip.sample;
                 chip.sample = 0;
 
-                for (i = 0; i < 16; i++)
+                for (uint cycleIdx = 0; cycleIdx < 16; cycleIdx++)
                 {
                     Clock(ref chip);
 
-                    while (chip.writebuf[chip.writebuf_cur].time <= chip.writebuf_samplecnt)
+                    while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                     {
-                        if (!chip.writebuf[chip.writebuf_cur].stat)
-                        {
+                        if (!chip.writebuf[chip.writebuf_head].stat)
                             break;
-                        }
-                        chip.writebuf[chip.writebuf_cur].stat = false;
+                        
+                        chip.writebuf[chip.writebuf_head].stat = false;
 
-                        Write(ref chip, chip.writebuf[chip.writebuf_cur].data);
+                        Write(ref chip, chip.writebuf[chip.writebuf_head].data);
 
-                        chip.writebuf_cur = (uint)((chip.writebuf_cur + 1) % chip.WRITEBUF_SIZE);
+                        chip.writebuf_head = (uint)((chip.writebuf_head + 1) % chip.WRITEBUF_SIZE);
                     }
                     chip.writebuf_samplecnt++;
                 }
                 
-                out0 = GetOutput(ref chip);
+                float output = GetOutput(ref chip);
 
-                buf = (int)(out0 * 8192.0F);
+                buffer = (int)(output * 8192.0F);
 
-                chip.sample = buf;
+                chip.sample = buffer;
 
                 // Low pass filter
                 if (use_filter)
@@ -602,7 +589,7 @@
             }
 
             // Resample
-            buf = (int)((chip.oldsample * (chip.rateratio - chip.samplecnt) + chip.sample * chip.samplecnt) / chip.rateratio);
+            buffer = (int)((chip.oldsample * (chip.rateratio - chip.samplecnt) + chip.sample * chip.samplecnt) / chip.rateratio);
 
             chip.samplecnt += 1 << chip.RSM_FRAC;
         }
@@ -615,29 +602,28 @@
         /// <remarks>This routine advances the clock by 16 cycles.</remarks>
         protected static void Generate(ref ChipState chip, ref int buf)
         {
-            uint i;
-            float out0;
+            float output;
 
-            for (i = 0; i < 16; i++)
+            for (uint cycleIdx = 0; cycleIdx < 16; cycleIdx++)
             {
                 Clock(ref chip);
 
-                while (chip.writebuf[chip.writebuf_cur].time <= chip.writebuf_samplecnt)
+                while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                 {
-                    if (!chip.writebuf[chip.writebuf_cur].stat)
+                    if (!chip.writebuf[chip.writebuf_head].stat)
                     {
                         break;
                     }
-                    chip.writebuf[chip.writebuf_cur].stat = false;
+                    chip.writebuf[chip.writebuf_head].stat = false;
 
-                    Write(ref chip, chip.writebuf[chip.writebuf_cur].data);
+                    Write(ref chip, chip.writebuf[chip.writebuf_head].data);
 
-                    chip.writebuf_cur = (uint)((chip.writebuf_cur + 1) % chip.WRITEBUF_SIZE);
+                    chip.writebuf_head = (uint)((chip.writebuf_head + 1) % chip.WRITEBUF_SIZE);
                 }
                 chip.writebuf_samplecnt++;
             }
-            out0 = GetOutput(ref chip);
-            buf = (int)(out0 * 8192.0F);
+            output = GetOutput(ref chip);
+            buf = (int)(output * 8192.0F);
         }
 
         /// <summary>

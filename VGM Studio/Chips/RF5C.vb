@@ -357,7 +357,7 @@ Public Class RF5C
 
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 1
             End Get
@@ -413,19 +413,13 @@ Public Class RF5C
 
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            If Not Enabled Then
-                Return False
-            End If
-
+        Public Overrides Sub Clock()
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Channel(chIdx).Advance()
             Next
+        End Sub
 
-            Return True
-        End Function
-
-        Public Overrides Function Reset() As Boolean
+        Public Overrides Sub Reset()
             Enabled = False
             ChannelLatch = 0
 
@@ -436,9 +430,7 @@ Public Class RF5C
             Next
 
             Output = {0, 0}
-
-            Return True
-        End Function
+        End Sub
 
         Sub WriteToPCMRAM(ByRef data As Byte(), startAddr As UShort)
             Array.Copy(data, 0, PCMRAM, startAddr + RAMWriteAddr, data.Length)

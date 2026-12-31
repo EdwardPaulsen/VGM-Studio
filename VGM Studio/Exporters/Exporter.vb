@@ -53,6 +53,9 @@ Public MustInherit Class Exporter
     Protected WithEvents YM2203Chip As YM2203.Chip
     Protected WithEvents YM2203Chip2 As YM2203.Chip
 
+    Protected WithEvents AY8910Chip As AY8910.Chip
+    Protected WithEvents AY8910Chip2 As AY8910.Chip
+
     Protected WithEvents YM2149Chip As YM2149.Chip
     Protected WithEvents YM2149Chip2 As YM2149.Chip
 
@@ -107,9 +110,14 @@ Public MustInherit Class Exporter
                         Dim info As AY8910Info = chipInfo
                         With info
                             Select Case .AYType
-                                Case AYTypeValue.AY8910, AYTypeValue.AY8912, AYTypeValue.AY8913, AYTypeValue.AY8930
-                                    'TODO: Implement AY8910 support
-                                Case AYTypeValue.YM2149
+                                'Case AYTypeValue.AY8910, AYTypeValue.AY8912, AYTypeValue.AY8913, AYTypeValue.AY8930
+                                '    AY8910Chip = New AY8910.Chip(.Clock, extSampleClockFreq)
+                                '    ActiveSoundChips.Add(AY8910Chip)
+                                '    If .IsDual Then
+                                '        AY8910Chip2 = New AY8910.Chip(.Clock, extSampleClockFreq)
+                                '        ActiveSoundChips.Add(AY8910Chip2)
+                                '    End If
+                                Case AYTypeValue.AY8910, AYTypeValue.YM2149
                                     YM2149Chip = New YM2149.Chip(.Clock, extSampleClockFreq)
                                     ActiveSoundChips.Add(YM2149Chip)
                                     If .IsDual Then
@@ -536,7 +544,7 @@ Public MustInherit Class Exporter
             DataBank(DataBankOffset)
 
         'TODO: Fix this so it works with other types of data
-        YM2612Chip?.Write(0, OPN.RegAddr.DACData, data)
+        YM2612Chip?.Write(0, OPN.RegAddr.PCMDataHi, data)
 
         DataBankOffset += 1
     End Sub
@@ -814,9 +822,9 @@ Public MustInherit Class Exporter
 
 #Region "Yamaha OPN YM2203 (OPN), YM2608 (OPNA), YM2010/B (OPNB), YM2612 (OPN2), YM3438 (OPN2C), YMF276 (OPN2L), and YMF288 (OPN3) Event Handlers"
 
-    Protected Overridable Sub OPN_Test1Changed(ByRef chip As OPN.Chip) Handles YM2612Chip.Test21Changed, YM2203Chip.Test21Changed
+    Protected Overridable Sub OPN_Test21Changed(ByRef chip As OPN.Chip) Handles YM2612Chip.Test21Changed, YM2203Chip.Test21Changed
         With chip.Registers
-            Details = $"Test 0x21: Serial Data {If(.Test21SerialDataSelect, " MSB", " LSB")}; {If(.Test21ReadStatusMode, "Serial Data", "Status Flag")} Read Mode; {If(.Test21EGMode, "Special", "Normal")} EG Mode; {If(.Test21InvertDACOutput, "Inverted", "Normal")} DAC Output; Audio Output {If(.Test21MuteAll, "OFF", "ON")}, {If(.Test21TimerTurbo, "Turbo", "Normal")} Timer Speed"
+            Details = $"Test 0x21: Serial Data {If(.Test21_ReadoutByteSelect, " MSB", " LSB")}; {If(.Test21_EnableTestReadout, "Serial Data", "Status Flag")} Read Mode; {If(.Test21_FreezeEG, "Special", "Normal")} EG Mode; {If(.Test21_InvertOperatorMSB, "Inverted", "Normal")} DAC Output; Audio Output {If(.Test21_FreezePG, "OFF", "ON")}, {If(.Test21_FastTimers, "Turbo", "Normal")} Timer Speed"
         End With
     End Sub
 
@@ -868,7 +876,7 @@ Public MustInherit Class Exporter
                 'Added on 2019/01/30: Keep track of note lengths
                 ProcessNoteOff(chIdx)
             Else
-                Details &= $"Slot = {System.Convert.ToString(chip.Registers.Ch, 2):0000}"
+                Details &= $"Slot = {System.Convert.ToString(chip.Registers.Ch, 2).PadLeft(4, "0")}"
                 'Added on 2019/01/30: Keep track of note lengths
                 ProcessNoteOn(chIdx)
             End If
@@ -882,21 +890,21 @@ Public MustInherit Class Exporter
 
     End Sub
 
-    Protected Overridable Sub OPN_DACChanged(ByRef chip As OPN.Chip) Handles YM2612Chip.DACDataChanged
+    Protected Overridable Sub OPN_PCMChanged(ByRef chip As OPN.Chip) Handles YM2612Chip.PCMDataChanged
         With chip.Registers
-            Details = $"DAC Data = { .DACData}"
+            Details = $"PCM Data = { .PCMData:X3}"
         End With
     End Sub
 
-    Protected Overridable Sub OPN_DACEnChanged(ByRef chip As OPN.Chip) Handles YM2612Chip.DACEnChanged
+    Protected Overridable Sub OPN_PCMEnChanged(ByRef chip As OPN.Chip) Handles YM2612Chip.PCMEnChanged
         With chip.Registers
-            Details = $"DAC {If(.DACEn, "ON", "OFF")}"
+            Details = $"PCM {If(.PCMEn, "ON", "OFF")}"
         End With
     End Sub
 
     Protected Overridable Sub OPN_Test2CChanged(ByRef chip As OPN.Chip) Handles YM2612Chip.Test2CChanged
         With chip.Registers
-            Details = $"Test 2 = { .Test2CBit7},{ .Test2CBit6},{ .Test2CBit5},{ .Test2CBit4},{ .Test2CBit3},{ .Test2CBit2},{ .Test2CBit1}, { .Test2CBit0}"
+            Details = $"Test 2: Test pin = {If(.Test2C_TestPinDir, "INPUT", "OUTPUT")}, { .Test2C_TestPinInputMode}, { .Test2C_DACOverride}, { .Test2C_ReadSource}, PCM Bit{ .Test2C_PCMDataLo}, { .Test2C_NC}"
         End With
     End Sub
     Private Sub YM2203Chip_FMClockDividerChanged(ByRef chip As OPN.Chip) Handles YM2203Chip.FMClockDividerChanged

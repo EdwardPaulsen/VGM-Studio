@@ -37,10 +37,8 @@
 
     public class OPN2
     {
-        public static uint SIGN_EXTEND(int bit_index, uint value)
-        {
-            return (value & ((1u << bit_index) - 1u)) - (value & (1u << bit_index));
-        }
+
+        #region "Tables"
 
         /* logsin table */
         public static readonly ushort[] logsinrom = [
@@ -223,6 +221,21 @@
             }
         };
 
+        #endregion
+
+        public static uint SIGN_EXTEND(int bit_index, uint value)
+        {
+            return (value & ((1u << bit_index) - 1u)) - (value & (1u << bit_index));
+        }
+
+         public struct WriteBuf
+        {
+            public ulong time;
+            public bool stat;
+            public byte port;
+            public byte data;
+        }
+
         public enum EGNum : byte
         {
             attack = 0,
@@ -383,9 +396,9 @@
 
             // For buffered writes
             public ulong writebuf_samplecnt;
-            public uint writebuf_cur;
-            public uint writebuf_last;
-            public ulong writebuf_lasttime;
+            public uint writebuf_head;
+            public uint writebuf_tail;
+            public ulong writebuf_lastsample;
             public readonly ulong WRITEBUF_SIZE = 2048;
             public readonly ulong WRITEBUF_DELAY = 15;
             public WriteBuf[] writebuf;
@@ -401,6 +414,8 @@
             public readonly int OUTPUT_FACTOR = 11;
             public readonly int OUTPUT_FACTOR_F = 12;
             public double FILTER_CUTOFF, FILTER_CUTOFF_I;
+            
+            // For muting
             public bool[] mute;
 
             public ChipState()
@@ -480,13 +495,6 @@
             }
         }
 
-        public struct WriteBuf
-        {
-            public ulong time;
-            public byte port;
-            public byte data;
-        }
-
         public enum ChipMode : uint
         {
             ym3438 = 0x00,      /* Normal mode */
@@ -514,7 +522,6 @@
 
         static void DoRegWrite(ref ChipState chip)
         {
-            uint i;
             uint slot = chip.cycles % 12;
             uint address;
             uint channel = chip.channel;
@@ -536,13 +543,10 @@
                         case 0x30: /* DT, MULTI */
                             chip.multi[slot] = (byte)(chip.data & 0x0f);
                             if (chip.multi[slot] == 0)
-                            {
                                 chip.multi[slot] = 1;
-                            }
                             else
-                            {
                                 chip.multi[slot] <<= 1;
-                            }
+                            
                             chip.dt[slot] = (byte)((chip.data >> 4) & 0x07);
                             break;
                         case 0x40: /* TL */
@@ -614,14 +618,10 @@
             {
                 /* Data */
                 if (chip.write_a_en)
-                {
                     chip.write_fm_data = false;
-                }
 
                 if (chip.write_fm_address && chip.write_d_en)
-                {
                     chip.write_fm_data = true;
-                }
 
                 /* Address */
                 if (chip.write_a_en)
@@ -633,10 +633,8 @@
                         chip.write_fm_address = true;
                     }
                     else
-                    {
                         /* SSG write */
                         chip.write_fm_address = false;
-                    }
                 }
 
                 /* FM Mode */
@@ -646,20 +644,15 @@
                     switch (chip.write_fm_mode_a)
                     {
                         case 0x21: /* LSI test 1 */
-                            for (i = 0; i < 8; i++)
-                            {
+                            for (uint i = 0; i < 8; i++)
                                 chip.mode_test_21[i] = ((chip.write_data >> (int)i) & 0x01) == 1;
-                            }
                             break;
                         case 0x22: /* LFO control */
                             if (((chip.write_data >> 3) & 0x01) != 0)
-                            {
                                 chip.lfo_en = 0x7f;
-                            }
                             else
-                            {
                                 chip.lfo_en = 0;
-                            }
+                            
                             chip.lfo_freq = (byte)(chip.write_data & 0x07);
                             break;
                         case 0x24: /* Timer A */
@@ -684,19 +677,14 @@
                             chip.timer_b_reset = ((chip.write_data >> 5) & 0x01) == 1;
                             break;
                         case 0x28: /* Key on/off */
-                            for (i = 0; i < 4; i++)
-                            {
+                            for (uint i = 0; i < 4; i++)
                                 chip.mode_kon_operator[i] = ((chip.write_data >> (4 + (int)i)) & 0x01) == 1;
-                            }
+                            
                             if ((chip.write_data & 0x03) == 0x03)
-                            {
                                 /* Invalid address */
                                 chip.mode_kon_channel = 0xff;
-                            }
                             else
-                            {
                                 chip.mode_kon_channel = (byte)((chip.write_data & 0x03) + ((chip.write_data >> 2) & 1) * 3);
-                            }
                             break;
                         case 0x2a: /* DAC data */
                             chip.dacdata &= 0x01;
@@ -706,10 +694,9 @@
                             chip.dacen = (chip.write_data >> 7) == 1;
                             break;
                         case 0x2c: /* LSI test 2 */
-                            for (i = 0; i < 8; i++)
-                            {
+                            for (uint i = 0; i < 8; i++)
                                 chip.mode_test_2c[i] = ((chip.write_data >> (int)i) & 0x01) == 1;
-                            }
+                            
                             chip.dacdata &= 0x1fe;
                             chip.dacdata |= (short)(chip.mode_test_2c[3] ? 1 : 0);
                             chip.eg_custom_timer = !chip.mode_test_2c[7] && chip.mode_test_2c[6];
@@ -721,104 +708,89 @@
 
                 /* Address */
                 if (chip.write_a_en)
-                {
                     chip.write_fm_mode_a = (ushort)(chip.write_data & 0x1ff);
-                }
             }
 
             if (chip.write_fm_data)
-            {
                 chip.data = (byte)(chip.write_data & 0xff);
-            }
         }
 
         static void PhaseCalcIncrement(ref ChipState chip)
         {
-            uint chan = chip.channel;
             uint slot = chip.cycles;
+            uint channel = chip.channel;
+
             uint fnum = chip.pg_fnum;
             uint fnum_h = fnum >> 4;
             uint fm;
-            uint basefreq;
+
             byte lfo = chip.lfo_pm;
             byte lfo_l = (byte)(lfo & 0x0f);
-            byte pms = chip.pms[chan];
-            byte dt = chip.dt[slot];
-            byte dt_l = (byte)(dt & 0x03);
-            byte detune = 0;
-            byte block, note;
-            byte sum, sum_h, sum_l;
-            byte kcode = chip.pg_kcode;
+            byte pms = chip.pms[channel];
 
             fnum <<= 1;
 
             /* Apply LFO */
             if ((lfo_l & 0x08) != 0)
-            {
                 lfo_l ^= 0x0f;
-            }
+            
             fm = (fnum_h >> (int)pg_lfo_sh1[pms, lfo_l]) + (fnum_h >> (int)pg_lfo_sh2[pms, lfo_l]);
+            
             if (pms > 5)
-            {
                 fm <<= pms - 5;
-            }
+            
             fm >>= 2;
+            
             if ((lfo & 0x10) != 0)
-            {
                 fnum -= fm;
-            }
             else
-            {
                 fnum += fm;
-            }
+            
             fnum &= 0xfff;
 
-            basefreq = (fnum << chip.pg_block) >> 2;
-
             /* Apply detune */
+            byte dt = chip.dt[slot];
+            byte dt_l = (byte)(dt & 0x03);
+            byte detune = 0;
+
             if (dt_l != 0)
             {
+                byte kcode = chip.pg_kcode;
                 if (kcode > 0x1c)
-                {
                     kcode = 0x1c;
-                }
-                block = (byte)(kcode >> 2);
-                note = (byte)(kcode & 0x03);
-                sum = (byte)(block + 9 + ((dt_l == 3) ? 1 : 0 | (dt_l & 0x02)));
-                sum_h = (byte)(sum >> 1);
-                sum_l = (byte)(sum & 0x01);
+                
+                byte block = (byte)(kcode >> 2);
+                byte note = (byte)(kcode & 0x03);
+                byte sum = (byte)(block + 9 + ((dt_l == 3) ? 1 : 0 | (dt_l & 0x02)));
+                byte sum_h = (byte)(sum >> 1);
+                byte sum_l = (byte)(sum & 0x01);
                 detune = (byte)(pg_detune[(sum_l << 2) | note] >> (9 - sum_h));
             }
+            
+            uint basefreq = (fnum << chip.pg_block) >> 2;
             if ((dt & 0x04) == 0x04)
-            {
                 basefreq -= detune;
-            }
             else
-            {
                 basefreq += detune;
-            }
+            
             basefreq &= 0x1ffff;
+
             chip.pg_inc[slot] = (basefreq * chip.multi[slot]) >> 1;
             chip.pg_inc[slot] &= 0xfffff;
         }
 
         static void PhaseGenerate(ref ChipState chip)
         {
-            uint slot;
-
             /* Mask increment */
-            slot = (chip.cycles + 20) % 24;
+            uint slot = (chip.cycles + 20) % 24;
             if (chip.pg_reset[slot])
-            {
                 chip.pg_inc[slot] = 0;
-            }
 
             /* Phase step */
             slot = (chip.cycles + 19) % 24;
             if (chip.pg_reset[slot] || chip.mode_test_21[3])
-            {
                 chip.pg_phase[slot] = 0;
-            }
+            
             chip.pg_phase[slot] += chip.pg_inc[slot];
             chip.pg_phase[slot] &= 0xfffff;
         }
@@ -839,31 +811,23 @@
                 {
                     /* Reset */
                     if ((chip.ssg_eg[slot] & 0x03) == 0)
-                    {
                         chip.eg_ssg_pgrst_latch[slot] = true;
-                    }
                     /* Repeat */
                     if ((chip.ssg_eg[slot] & 0x01) == 0)
-                    {
                         chip.eg_ssg_repeat_latch[slot] = true;
-                    }
                     /* Inverse */
                     if ((chip.ssg_eg[slot] & 0x03) == 0x02)
-                    {
                         direction ^= true;
-                    }
                     if ((chip.ssg_eg[slot] & 0x03) == 0x03)
-                    {
                         direction = true;
-                    }
                 }
                 /* Hold up */
                 if (chip.eg_kon_latch[slot] && ((chip.ssg_eg[slot] & 0x07) == 0x05 || (chip.ssg_eg[slot] & 0x07) == 0x03))
-                {
                     chip.eg_ssg_hold_up_latch[slot] = true;
-                }
+
                 direction &= chip.eg_kon[slot];
             }
+            
             chip.eg_ssg_dir[slot] = direction;
             chip.eg_ssg_enable[slot] = ((chip.ssg_eg[slot] >> 3) & 0x01) == 1;
             bool ssg1 = ((chip.ssg_eg[slot] >> 2) & 0x01) == 1;
@@ -878,14 +842,7 @@
 
             bool nkon = chip.eg_kon_latch[slot];
             bool okon = chip.eg_kon[slot];
-            bool kon_event;
-            bool koff_event;
-            bool eg_off;
-            short level;
-            short nextlevel = 0;
-            short ssg_level;
-            EGNum nextstate = chip.eg_state[slot];
-            short inc = 0;
+
             chip.eg_read[0] = chip.eg_read_inc;
             chip.eg_read_inc = (byte)(chip.eg_inc > 0 ? 1 : 0);
 
@@ -893,9 +850,10 @@
             chip.pg_reset[slot] = (nkon && !okon) || chip.eg_ssg_pgrst_latch[slot];
 
             /* KeyOn/Off */
-            kon_event = (nkon && !okon) || (okon && chip.eg_ssg_repeat_latch[slot]);
-            koff_event = okon && !nkon;
+            bool kon_event = (nkon && !okon) || (okon && chip.eg_ssg_repeat_latch[slot]);
+            bool koff_event = okon && !nkon;
 
+            short level, ssg_level;
             ssg_level = level = (short)chip.eg_level[slot];
 
             if (chip.eg_ssg_inv[slot])
@@ -906,33 +864,26 @@
             }
 
             if (koff_event)
-            {
                 level = ssg_level;
-            }
 
+            bool eg_off;
             if (chip.eg_ssg_enable[slot])
-            {
                 eg_off = (level >> 9) != 0;
-            }
             else
-            {
                 eg_off = (level & 0x3f0) == 0x3f0;
-            }
 
-            nextlevel = level;
+            short nextlevel = level;
+            EGNum nextstate = chip.eg_state[slot];
+            short inc = 0;
 
             if (kon_event)
             {
                 nextstate = EGNum.attack;
                 /* Instant attack */
                 if (chip.eg_ratemax)
-                {
                     nextlevel = 0;
-                }
                 else if (chip.eg_state[slot] == EGNum.attack && level != 0 && (chip.eg_inc != 0) && nkon)
-                {
                     inc = (short)((~level << chip.eg_inc) >> 5);
-                }
             }
             else
             {
@@ -940,51 +891,40 @@
                 {
                     case EGNum.attack:
                         if (level == 0)
-                        {
                             nextstate = EGNum.decay;
-                        }
                         else if ((chip.eg_inc != 0) && !chip.eg_ratemax && nkon)
-                        {
                             inc = (short)((~level << chip.eg_inc) >> 5);
-                        }
                         break;
                     case EGNum.decay:
                         if ((level >> 4) == (chip.eg_sl[1] << 1))
-                        {
                             nextstate = EGNum.sustain;
-                        }
                         else if (!eg_off && (chip.eg_inc != 0))
                         {
                             inc = (short)(1 << (chip.eg_inc - 1));
                             if (chip.eg_ssg_enable[slot])
-                            {
                                 inc <<= 2;
-                            }
                         }
                         break;
                     case EGNum.sustain:
+
                     case EGNum.release:
                         if (!eg_off && (chip.eg_inc != 0))
                         {
                             inc = (short)(1 << (chip.eg_inc - 1));
                             if (chip.eg_ssg_enable[slot])
-                            {
                                 inc <<= 2;
-                            }
                         }
                         break;
                     default:
                         break;
                 }
+                
                 if (!nkon)
-                {
                     nextstate = EGNum.release;
-                }
             }
+            
             if (chip.eg_kon_csm[slot])
-            {
                 nextlevel |= (short)(chip.eg_tl[1] << 3);
-            }
 
             /* Envelope off */
             if (!kon_event && !chip.eg_ssg_hold_up_latch[slot] && chip.eg_state[slot] != EGNum.attack && eg_off)
@@ -1002,21 +942,16 @@
 
         static void EnvelopePrepare(ref ChipState chip)
         {
-            byte rate;
-            byte sum;
-            byte inc = 0;
             uint slot = chip.cycles;
-            EGNum rate_sel;
 
             /* Prepare increment */
-            rate = (byte)((chip.eg_rate << 1) + chip.eg_ksv);
-
+            byte rate = (byte)((chip.eg_rate << 1) + chip.eg_ksv);
             if (rate > 0x3f)
-            {
                 rate = 0x3f;
-            }
 
-            sum = (byte)(((rate >> 2) + chip.eg_shift_lock) & 0x0f);
+            byte sum = (byte)(((rate >> 2) + chip.eg_shift_lock) & 0x0f);
+            byte inc = 0;
+
             if (chip.eg_rate != 0 && chip.eg_quotient == 2)
             {
                 if (rate < 48)
@@ -1040,21 +975,17 @@
                 {
                     inc = (byte)(eg_stephi[rate & 0x03, chip.eg_timer_low_lock] + (rate >> 2) - 11);
                     if (inc > 4)
-                    {
                         inc = 4;
-                    }
                 }
             }
             chip.eg_inc = inc;
             chip.eg_ratemax = (rate >> 1) == 0x1f;
 
             /* Prepare rate & ksv */
-            rate_sel = chip.eg_state[slot];
-            if ((chip.eg_kon[slot] && chip.eg_ssg_repeat_latch[slot])
-             || (!chip.eg_kon[slot] && chip.eg_kon_latch[slot]))
-            {
+            EGNum rate_sel = chip.eg_state[slot];
+            if ((chip.eg_kon[slot] && chip.eg_ssg_repeat_latch[slot]) || (!chip.eg_kon[slot] && chip.eg_kon_latch[slot]))
                 rate_sel = EGNum.attack;
-            }
+            
             switch (rate_sel)
             {
                 case EGNum.attack:
@@ -1072,15 +1003,14 @@
                 default:
                     break;
             }
+            
             chip.eg_ksv = (byte)(chip.pg_kcode >> (chip.ks[slot] ^ 0x03));
+            
             if (chip.am[slot])
-            {
                 chip.eg_lfo_am = (byte)(chip.lfo_am >> eg_am_shift[chip.ams[chip.channel]]);
-            }
             else
-            {
                 chip.eg_lfo_am = 0;
-            }
+            
             /* Delay TL & SL value */
             chip.eg_tl[1] = chip.eg_tl[0];
             chip.eg_tl[0] = chip.tl[slot];
@@ -1091,19 +1021,16 @@
         static void EnvelopeGenerate(ref ChipState chip)
         {
             uint slot = (chip.cycles + 23) % 24;
-            ushort level;
 
-            level = chip.eg_level[slot];
+            ushort level = chip.eg_level[slot];
 
             if (chip.eg_ssg_inv[slot])
-            {
                 /* Inverse */
                 level = (ushort)(512 - level);
-            }
+            
             if (chip.mode_test_21[5])
-            {
                 level = 0;
-            }
+            
             level &= 0x3ff;
 
             /* Apply AM LFO */
@@ -1111,13 +1038,11 @@
 
             /* Apply TL */
             if (!(chip.mode_csm && chip.channel == 2 + 1))
-            {
                 level += (ushort)(chip.eg_tl[0] << 3);
-            }
+            
             if (level > 0x3ff)
-            {
                 level = 0x3ff;
-            }
+            
             chip.eg_out[slot] = level;
         }
 
@@ -1129,9 +1054,8 @@
                 chip.lfo_cnt++;
             }
             else
-            {
                 chip.lfo_quotient += chip.lfo_inc;
-            }
+            
             chip.lfo_cnt &= chip.lfo_en;
         }
 
@@ -1139,49 +1063,37 @@
         {
             uint slot = (chip.cycles + 6) % 24;
             uint channel = chip.channel;
-            short mod, mod1, mod2;
             uint op = slot / 6;
+
             byte connect = chip.connect[channel];
             uint prevslot = (chip.cycles + 18) % 24;
 
             /* Calculate modulation */
+            short mod1, mod2;
             mod1 = mod2 = 0;
 
             if (fm_algorithm[op, 0, connect] == 1)
-            {
                 mod2 |= chip.fm_op1[channel, 0];
-            }
             if (fm_algorithm[op, 1, connect] == 1)
-            {
                 mod1 |= chip.fm_op1[channel, 1];
-            }
             if (fm_algorithm[op, 2, connect] == 1)
-            {
                 mod1 |= chip.fm_op2[channel];
-            }
             if (fm_algorithm[op, 3, connect] == 1)
-            {
                 mod2 |= chip.fm_out[prevslot];
-            }
             if (fm_algorithm[op, 4, connect] == 1)
-            {
                 mod1 |= chip.fm_out[prevslot];
-            }
-            mod = (short)(mod1 + mod2);
+            
+            short mod = (short)(mod1 + mod2);
 
             if (op == 0)
             {
                 /* Feedback */
                 mod = (short)(mod >> (10 - chip.fb[channel]));
                 if (chip.fb[channel] == 0)
-                {
                     mod = 0;
-                }
             }
             else
-            {
                 mod >>= 1;
-            }
 
             chip.fm_mod[slot] = (ushort)mod;
             slot = (chip.cycles + 18) % 24;
@@ -1195,9 +1107,7 @@
 
             /* OP2 */
             if (slot / 6 == 2)
-            {
                 chip.fm_op2[channel] = chip.fm_out[slot];
-            }
         }
 
         static void ChGenerate(ref ChipState chip)
@@ -1205,37 +1115,27 @@
             uint slot = (chip.cycles + 18) % 24;
             uint channel = chip.channel;
             uint op = slot / 6;
+            
             bool test_dac = chip.mode_test_2c[5];
             short acc = chip.ch_acc[channel];
             short add = (short)(test_dac ? 1 : 0);
-            short sum = 0;
 
             if (op == 0 && !test_dac)
-            {
                 acc = 0;
-            }
 
             if ((fm_algorithm[op, 5, chip.connect[channel]] == 1) && !test_dac)
-            {
                 add += (short)(chip.fm_out[slot] >> 5);
-            }
 
-            sum = (short)(acc + add);
+            short sum = (short)(acc + add);
 
             /* Clamp */
             if (sum > 255)
-            {
                 sum = 255;
-            }
             else if (sum < -256)
-            {
                 sum = -256;
-            }
 
             if (op == 0 || test_dac)
-            {
                 chip.ch_out[channel] = chip.ch_acc[channel];
-            }
 
             chip.ch_acc[channel] = sum;
         }
@@ -1245,69 +1145,61 @@
             uint cycles = chip.cycles;
             uint slot = chip.cycles;
             uint channel = chip.channel;
+
             bool test_dac = chip.mode_test_2c[5];
-            short out0;
-            short sign;
-            bool out_en;
+            short output;
 
             chip.ch_read = chip.ch_lock;
 
             if (slot < 12)
-            {
                 /* Ch 4,5,6 */
                 channel++;
-            }
+            
             if ((cycles & 3) == 0)
             {
                 if (!test_dac)
-                {
                     /* Lock value */
                     chip.ch_lock = chip.ch_out[channel];
-                }
+                
                 chip.ch_lock_l = chip.pan_l[channel];
                 chip.ch_lock_r = chip.pan_r[channel];
             }
             /* Ch 6 */
             if (((cycles >> 2) == 1 && chip.dacen) || test_dac)
             {
-                out0 = chip.dacdata;
-                out0 = (short)SIGN_EXTEND(8, (uint)out0);
+                output = chip.dacdata;
+                output = (short)SIGN_EXTEND(8, (uint)output);
             }
             else
-            {
-                out0 = chip.ch_lock;
-            }
+                output = chip.ch_lock;
 
             chip.mol = 0;
             chip.mor = 0;
+
+            bool out_en;
 
             if ((chip_type & ChipMode.ym2612) != 0)
             {
                 out_en = ((cycles & 3) == 3) || test_dac;
 
-                /* YM2612 DAC emulation(not verified) */
-                sign = (short)(out0 >> 8);
-                if (out0 >= 0)
+                /* YM2612 DAC emulation (not verified) */
+                short sign = (short)(output >> 8);
+                
+                if (output >= 0)
                 {
-                    out0++;
+                    output++;
                     sign++;
                 }
+                
                 if (chip.ch_lock_l && out_en)
-                {
-                    chip.mol = out0;
-                }
+                    chip.mol = output;
                 else
-                {
                     chip.mol = sign;
-                }
+                
                 if (chip.ch_lock_r && out_en)
-                {
-                    chip.mor = out0;
-                }
+                    chip.mor = output;
                 else
-                {
                     chip.mor = sign;
-                }
 
                 /* Amplify signal */
                 chip.mol *= 3;
@@ -1317,13 +1209,9 @@
             {
                 out_en = ((cycles & 3) != 0) || test_dac;
                 if (chip.ch_lock_l && out_en)
-                {
-                    chip.mol = out0;
-                }
+                    chip.mol = output;
                 if (chip.ch_lock_r && out_en)
-                {
-                    chip.mor = out0;
-                }
+                    chip.mor = output;
             }
         }
 
@@ -1334,45 +1222,35 @@
             /* Calculate phase */
             ushort phase = (ushort)((chip.fm_mod[slot] + (chip.pg_phase[slot] >> 10)) & 0x3ff);
             ushort quarter;
-            ushort level;
-            short output;
-
+            
             if ((phase & 0x100) != 0)
-            {
                 quarter = (ushort)((phase ^ 0xff) & 0xff);
-            }
             else
-            {
                 quarter = (ushort)(phase & 0xff);
-            }
-            level = logsinrom[quarter];
+            
+            ushort level = logsinrom[quarter];
 
             /* Apply envelope */
             level += (ushort)(chip.eg_out[slot] << 2);
 
             /* Transform */
             if (level > 0x1fff)
-            {
                 level = 0x1fff;
-            }
-            output = (short)(((exprom[(level & 0xff) ^ 0xff] | 0x400) << 2) >> (level >> 8));
+            
+            short output = (short)(((exprom[(level & 0xff) ^ 0xff] | 0x400) << 2) >> (level >> 8));
+            
             if ((phase & 0x200) != 0)
-            {
                 output = (short)(((~output) ^ ((chip.mode_test_21[4] ? 1 : 0) << 13)) + 1);
-            }
             else
-            {
                 output = (short)(output ^ ((chip.mode_test_21[4] ? 1 : 0) << 13));
-            }
+            
             output = (short)SIGN_EXTEND(13, (uint)output);
             chip.fm_out[slot] = output;
         }
 
         static void DoTimerA(ref ChipState chip)
         {
-            ushort time;
-            bool load;
-            load = chip.timer_a_overflow;
+            bool load = chip.timer_a_overflow;
 
             if (chip.cycles == 2)
             {
@@ -1380,32 +1258,24 @@
                 load |= (!chip.timer_a_load_lock && chip.timer_a_load);
                 chip.timer_a_load_lock = chip.timer_a_load;
                 if (chip.mode_csm)
-                {
                     /* CSM KeyOn */
                     chip.mode_kon_csm = load;
-                }
                 else
-                {
                     chip.mode_kon_csm = false;
-                }
             }
 
             /* Load counter */
+            ushort time;
             if (chip.timer_a_load_latch)
-            {
                 time = chip.timer_a_reg;
-            }
             else
-            {
                 time = chip.timer_a_cnt;
-            }
+
             chip.timer_a_load_latch = load;
 
             /* Increase counter */
             if ((chip.cycles == 1 && chip.timer_a_load_lock) || chip.mode_test_21[2])
-            {
                 time++;
-            }
 
             /* Set overflow flag */
             if (chip.timer_a_reset)
@@ -1414,18 +1284,15 @@
                 chip.timer_a_overflow_flag = false;
             }
             else
-            {
                 chip.timer_a_overflow_flag |= chip.timer_a_overflow & chip.timer_a_enable;
-            }
+            
             chip.timer_a_overflow = (time >> 10) != 0;
             chip.timer_a_cnt = (ushort)(time & 0x3ff);
         }
 
         static void DoTimerB(ref ChipState chip)
         {
-            ushort time;
-            bool load;
-            load = chip.timer_b_overflow;
+            bool load = chip.timer_b_overflow;
 
             if (chip.cycles == 2)
             {
@@ -1433,26 +1300,25 @@
                 load |= (!chip.timer_b_load_lock && chip.timer_b_load);
                 chip.timer_b_load_lock = chip.timer_b_load;
             }
+
             /* Load counter */
+            ushort time;
             if (chip.timer_b_load_latch)
-            {
                 time = chip.timer_b_reg;
-            }
             else
-            {
                 time = chip.timer_b_cnt;
-            }
+            
             chip.timer_b_load_latch = load;
+            
             /* Increase counter */
             if (chip.cycles == 1)
-            {
                 chip.timer_b_subcnt++;
-            }
+            
             if ((chip.timer_b_subcnt == 0x10 && chip.timer_b_load_lock) || chip.mode_test_21[2])
-            {
                 time++;
-            }
+
             chip.timer_b_subcnt &= 0x0f;
+            
             /* Set overflow flag */
             if (chip.timer_b_reset)
             {
@@ -1460,9 +1326,8 @@
                 chip.timer_b_overflow_flag = false;
             }
             else
-            {
                 chip.timer_b_overflow_flag |= chip.timer_b_overflow & chip.timer_b_enable;
-            }
+            
             chip.timer_b_overflow = (time >> 8) != 0;
             chip.timer_b_cnt = (ushort)(time & 0xff);
         }
@@ -1470,7 +1335,7 @@
         static void KeyOn(ref ChipState chip)
         {
             uint slot = chip.cycles;
-            uint chan = chip.channel;
+            uint channel = chip.channel;
 
             /* Key On */
             chip.eg_kon_latch[slot] = chip.mode_kon[slot];
@@ -1484,21 +1349,18 @@
             if (chip.cycles == chip.mode_kon_channel)
             {
                 /* OP1 */
-                chip.mode_kon[chan] = chip.mode_kon_operator[0];
+                chip.mode_kon[channel] = chip.mode_kon_operator[0];
                 /* OP2 */
-                chip.mode_kon[chan + 12] = chip.mode_kon_operator[1];
+                chip.mode_kon[channel + 12] = chip.mode_kon_operator[1];
                 /* OP3 */
-                chip.mode_kon[chan + 6] = chip.mode_kon_operator[2];
+                chip.mode_kon[channel + 6] = chip.mode_kon_operator[2];
                 /* OP4 */
-                chip.mode_kon[chan + 18] = chip.mode_kon_operator[3];
+                chip.mode_kon[channel + 18] = chip.mode_kon_operator[3];
             }
         }
         public static void Reset(ref ChipState chip, uint rate, uint clock)
         {
-            uint i;
-            uint rateratio = chip.rateratio;
-
-            for (i = 0; i < 24; i++)
+            for (uint i = 0; i < 24; i++)
             {
                 chip.eg_out[i] = 0x3ff;
                 chip.eg_level[i] = 0x3ff;
@@ -1506,11 +1368,14 @@
                 chip.multi[i] = 1;
             }
 
-            for (i = 0; i < 6; i++)
+            for (uint i = 0; i < 6; i++)
             {
                 chip.pan_l[i] = true;
                 chip.pan_r[i] = true;
             }
+
+            // Resampling
+            uint rateratio = chip.rateratio;
 
             if (rate != 0)
             {
@@ -1519,9 +1384,7 @@
                 chip.rateratio = (uint)((((ulong)144 * rate) << chip.RSM_FRAC) / clock);
             }
             else
-            {
                 chip.rateratio = rateratio;
-            }
         }
 
         public static void SetChipType(ChipMode type)
@@ -1532,6 +1395,7 @@
         public static void Clock(ref ChipState chip, ref int[] buffer)
         {
             uint slot = chip.cycles;
+            
             chip.lfo_inc = (byte)(chip.mode_test_21[1] ? 1 : 0);
             chip.pg_read >>= 1;
             chip.eg_read[1] >>= 1;
@@ -1541,31 +1405,27 @@
             if (chip.cycles == 1 && chip.eg_quotient == 2)
             {
                 if (chip.eg_cycle_stop)
-                {
                     chip.eg_shift_lock = 0;
-                }
                 else
-                {
                     chip.eg_shift_lock = (byte)(chip.eg_shift + 1);
-                }
+                
                 chip.eg_timer_low_lock = (byte)(chip.eg_timer & 0x03);
             }
+            
             /* Cycle specific functions */
             switch (chip.cycles)
             {
-                case 0:
+                case 0: /* LFO */
                     chip.lfo_pm = (byte)(chip.lfo_cnt >> 2);
+                    
                     if ((chip.lfo_cnt & 0x40) != 0)
-                    {
                         chip.lfo_am = (byte)(chip.lfo_cnt & 0x3f);
-                    }
                     else
-                    {
                         chip.lfo_am = (byte)(chip.lfo_cnt ^ 0x3f);
-                    }
+                    
                     chip.lfo_am <<= 1;
                     break;
-                case 1:
+                case 1: /* EG */
                     chip.eg_quotient++;
                     chip.eg_quotient %= 3;
                     chip.eg_cycle = 0;
@@ -1576,11 +1436,11 @@
                     chip.eg_timer_inc = (byte)(chip.eg_timer >> 12);
                     chip.eg_timer &= 0xfff;
                     break;
-                case 2:
+                case 2: /* Update PG and EG data */
                     chip.pg_read = chip.pg_phase[21] & 0x3ff;
                     chip.eg_read[1] = chip.eg_out[0];
                     break;
-                case 13:
+                case 13: /* EG */
                     chip.eg_cycle = 0;
                     chip.eg_cycle_stop = true;
                     chip.eg_shift = 0;
@@ -1588,7 +1448,7 @@
                     chip.eg_timer_inc = (byte)(chip.eg_timer >> 12);
                     chip.eg_timer &= 0xfff;
                     break;
-                case 23:
+                case 23: /* LFO */
                     chip.lfo_inc |= 1;
                     break;
             }
@@ -1620,7 +1480,7 @@
             EnvelopePrepare(ref chip);
 
             /* Prepare fnum & block */
-            if (chip.mode_ch3 != 0)
+                    if (chip.mode_ch3 != 0)
             {
                 /* Channel 3 special mode */
                 switch (slot)
@@ -1668,77 +1528,11 @@
                 chip.status_time--;
         }
 
-        public static void Write(ref ChipState chip, uint port, byte data)
-        {
-            port &= 3;
-            chip.write_data = (ushort)(((port << 7) & 0x100) | data);
-            if ((port & 1) == 1)
-            {
-                /* Data */
-                chip.write_d |= 1;
-            }
-            else
-            {
-                /* Address */
-                chip.write_a |= 1;
-            }
-        }
-
-        /// <summary>
-        /// Writes a single data byte to a buffer.
-        /// </summary>
-        /// <param name="chip">The chip to write to.</param>
-        /// <param name="port">The port to write to. Use 0 and 1 for Part 1 address and data, and 2 and 3 for Part 2 address and data.</param>
-        /// <param name="data">The data to write.</param>
-        /// <remarks>Use Write to make an immediate write.</remarks>
-        public static void WriteBuffered(ref ChipState chip, uint port, byte data)
-        {
-            ulong time1, time2;
-            ulong skip;
-
-            int[] buffer = new int[2];
-
-            if ((chip.writebuf[chip.writebuf_last].port & 0x04) != 0)
-            {
-                Write(ref chip, (uint)(chip.writebuf[chip.writebuf_last].port & 0x03), chip.writebuf[chip.writebuf_last].data);
-
-                chip.writebuf_cur = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
-                skip = chip.writebuf[chip.writebuf_last].time - chip.writebuf_samplecnt;
-                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_last].time;
-
-                while (skip-- > 0)
-                {
-                    Clock(ref chip, ref buffer);
-                }
-            }
-
-            chip.writebuf[chip.writebuf_last].port = (byte)((port & 0x03) | 0x04);
-            chip.writebuf[chip.writebuf_last].data = data;
-
-            time1 = chip.writebuf_lasttime + chip.WRITEBUF_DELAY;
-            time2 = chip.writebuf_samplecnt;
-
-            if (time1 < time2)
-            {
-                time1 = time2;
-            }
-
-            chip.writebuf[chip.writebuf_last].time = time1;
-            chip.writebuf_lasttime = time1;
-            chip.writebuf_last = (uint)((chip.writebuf_last + 1) % chip.WRITEBUF_SIZE);
-        }
-
-        public static void SetTestPin(ref ChipState chip, uint value)
-        {
-            chip.pin_test_in = (value & 1) == 1;
-        }
-
         public static bool ReadTestPin(ref ChipState chip)
         {
             if (!chip.mode_test_2c[7])
-            {
                 return false;
-            }
+
             return chip.cycles == 23;
         }
 
@@ -1758,73 +1552,103 @@
                     ushort testdata = (ushort)(((chip.pg_read & 0x01) << 15) | ((chip.eg_read[(chip.mode_test_21[0] ? 1 : 0)] & 0x01) << 14));
 
                     if (chip.mode_test_2c[4])
-                    {
                         testdata |= (ushort)(chip.ch_read & 0x1ff);
-                    }
                     else
-                    {
                         testdata |= (ushort)(chip.fm_out[slot] & 0x3fff);
-                    }
+
                     if (chip.mode_test_21[7])
-                    {
                         chip.status = (byte)(testdata & 0xff);
-                    }
                     else
-                    {
                         chip.status = (byte)(testdata >> 8);
-                    }
                 }
                 else
-                {
                     chip.status = (byte)(((chip.busy ? 1 : 0) << 7) | ((chip.timer_b_overflow_flag ? 1 : 0) << 1) | (chip.timer_a_overflow_flag ? 1 : 0));
-                }
+
                 if ((chip_type & ChipMode.ym2612) != 0)
-                {
                     chip.status_time = 300000;
-                }
                 else
-                {
                     chip.status_time = 40000000;
-                }
             }
+
             if (chip.status_time != 0)
-            {
                 return chip.status;
-            }
+
             return 0;
         }
 
-        /// <summary>
-        /// Sets the value for the low pass filter.
-        /// </summary>
-        /// <param name="chip">The chip to set the value for.</param>
-        /// <param name="cutoffFreq">The frequency at which to begin attenuation.</param>
-        public static void SetFilter(ref ChipState chip, float cutoffFreq)
+        public static void Write(ref ChipState chip, uint port, byte data)
         {
-            // Equation is:
-            // ɑ = 2 - cos(2π*(fc/fs)) - √((2-cos(2π*(fc/fs))² - 1)
-            double omega_c = 2 * Math.PI * (cutoffFreq / (chip.clock / 144));
-            double cos_omega = Math.Cos(omega_c);
-            chip.FILTER_CUTOFF = 2 - cos_omega - Math.Sqrt(Math.Pow(2 - cos_omega, 2) - 1);
-            chip.FILTER_CUTOFF_I = 1 - chip.FILTER_CUTOFF;
+            port &= 3;
+            chip.write_data = (ushort)(((port << 7) & 0x100) | data);
+            
+            if ((port & 1) == 1)
+                /* Data */
+                chip.write_d |= 1;
+            else
+                /* Address */
+                chip.write_a |= 1;
         }
 
-        static void GenerateResampled(ref ChipState chip, ref int[] buf)
+        /// <summary>
+        /// Writes a single data byte to a buffer.
+        /// </summary>
+        /// <param name="chip">The chip to write to.</param>
+        /// <param name="port">The port to write to. Use 0 and 1 for Part 1 address and data, and 2 and 3 for Part 2 address and data.</param>
+        /// <param name="data">The data to write.</param>
+        /// <remarks>Use Write to make an immediate write.</remarks>
+        public static void WriteBuffered(ref ChipState chip, uint port, byte data)
         {
-            uint i, j;
             int[] buffer = new int[2];
+
+            // If the tail entry is flagged as unused (0x04 != 0)
+            if ((chip.writebuf[chip.writebuf_tail].port & 0x04) != 0)
+            {
+                Write(ref chip, (uint)(chip.writebuf[chip.writebuf_tail].port & 0x03), chip.writebuf[chip.writebuf_tail].data);
+
+                // Update the head index of the ring buffer
+                chip.writebuf_head = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
+                
+                ulong skip = chip.writebuf[chip.writebuf_tail].time - chip.writebuf_samplecnt;
+                while (skip-- > 0) {
+                    Clock(ref chip, ref buffer);
+                }
+
+                // Update the sample count to the current write time
+                chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_tail].time;
+            }
+
+            // Add a new entry to the tail, marking it as unused (0x04 != 0)
+            chip.writebuf[chip.writebuf_tail].port = (byte)((port & 0x03) | 0x04);
+            chip.writebuf[chip.writebuf_tail].data = data;
+
+            ulong time1 = chip.writebuf_lastsample + chip.WRITEBUF_DELAY; // 15 OPN clocks 
+            ulong time2 = chip.writebuf_samplecnt;
+
+            if (time1 < time2)
+                time1 = time2;
+
+            chip.writebuf[chip.writebuf_tail].time = time1;
+            chip.writebuf_lastsample = time1;
+            
+            // Update the tail index of the ring buffer.
+            chip.writebuf_tail = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
+        }
+
+        static void GenerateResampled(ref ChipState chip, ref int[] buffer)
+        {
+            int[] output = new int[2];
             bool mute;
 
             while (chip.samplecnt >= chip.rateratio)
             {
 
-                for (i = 0; i < 2; i++)
-                {
-                    chip.oldsamples[i] = chip.samples[i];
-                }
+                for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                    chip.oldsamples[spkIdx] = chip.samples[spkIdx];
+                
                 chip.samples[0] = chip.samples[1] = 0;
 
-                for (i = 0; i < 24; i++)
+                // 1. Advance 24 operator slots (1 full sample frame = 144 master clocks)
+                for (uint cycleIdx = 0; cycleIdx < 24; cycleIdx++)
                 {
                     mute = (chip.cycles >> 2) switch
                     {
@@ -1842,27 +1666,26 @@
                         5 => chip.mute[2],
                         _ => false,
                     };
-                    Clock(ref chip, ref buffer);
+                    Clock(ref chip, ref output);
 
                     if (!mute)
                     {
-                        for (j = 0; j < 2; j++)
-                        {
-                            chip.samples[j] += buffer[j];
-                        }
+                        for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                            chip.samples[spkIdx] += output[spkIdx];
                     }
 
-                    while (chip.writebuf[chip.writebuf_cur].time <= chip.writebuf_samplecnt)
+                    while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                     {
-                        if ((chip.writebuf[chip.writebuf_cur].port & 0x04) == 0)
-                        {
+                        if ((chip.writebuf[chip.writebuf_head].port & 0x04) == 0)
                             break;
-                        }
-                        chip.writebuf[chip.writebuf_cur].port &= 0x03;
 
-                        Write(ref chip, chip.writebuf[chip.writebuf_cur].port, chip.writebuf[chip.writebuf_cur].data);
+                        // YM2612 uses a 2-bit port mask (00 = Bank 0 Address, 01 = Bank 0 Data; 10 = Bank 1 Address, 11 = Bank 1 Data)
+                        chip.writebuf[chip.writebuf_head].port &= 0x03;
 
-                        chip.writebuf_cur = (uint)((chip.writebuf_cur + 1) % chip.WRITEBUF_SIZE);
+                        Write(ref chip, chip.writebuf[chip.writebuf_head].port, chip.writebuf[chip.writebuf_head].data);
+
+                        // Update the head index of the ring buffer
+                        chip.writebuf_head = (uint)((chip.writebuf_head + 1) % chip.WRITEBUF_SIZE);
                     }
                     chip.writebuf_samplecnt++;
                 }
@@ -1870,27 +1693,21 @@
                 // Low pass filter
                 if (!use_filter)
                 {
-                    for (i = 0; i < 2; i++)
-                    {
-                        chip.samples[i] *= chip.OUTPUT_FACTOR;
-                    }
+                    for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                        chip.samples[spkIdx] *= chip.OUTPUT_FACTOR;
                 }
                 else
                 {
-                    for (i = 0; i < 2; i++)
-                    {
-                        chip.samples[i] = (int)(chip.oldsamples[i] + chip.FILTER_CUTOFF_I * (chip.samples[i] * chip.OUTPUT_FACTOR_F - chip.oldsamples[i]));
-                    }
+                    for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                        chip.samples[spkIdx] = (int)(chip.oldsamples[spkIdx] + chip.FILTER_CUTOFF_I * (chip.samples[spkIdx] * chip.OUTPUT_FACTOR_F - chip.oldsamples[spkIdx]));
                 }
 
                 chip.samplecnt -= (int)chip.rateratio;
             }
 
-            // Resample
-            for (i = 0; i < 2; i++)
-            {
-                buf[i] = (int)((chip.oldsamples[i] * (chip.rateratio - chip.samplecnt) + chip.samples[i] * chip.samplecnt) / chip.rateratio);
-            }
+            // Resample (box filter)
+            for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                buffer[spkIdx] = (int)((chip.oldsamples[spkIdx] * (chip.rateratio - chip.samplecnt) + chip.samples[spkIdx] * chip.samplecnt) / chip.rateratio);
 
             chip.samplecnt += 1 << chip.RSM_FRAC;
         }
@@ -1904,18 +1721,35 @@
         /// <remarks>This routine advances the clock automatically.</remarks>
         public static void GenerateStream(ref ChipState chip, ref int[,] samples, uint numsamples)
         {
-            uint i, j;
             int[] buffer = new int[2];
 
-            for (i = 0; i < numsamples; i++)
+            for (uint smpIdx = 0; smpIdx < numsamples; smpIdx++)
             {
                 GenerateResampled(ref chip, ref buffer);
 
-                for (j = 0; j < 2; j++)
-                {
-                    samples[i, j] = buffer[j];
-                }
+                for (uint spkIdx = 0; spkIdx < 2; spkIdx++)
+                    samples[smpIdx, spkIdx] = buffer[spkIdx];
             }
+        }
+
+        public static void SetTestPin(ref ChipState chip, uint value)
+        {
+            chip.pin_test_in = (value & 1) == 1;
+        }
+
+        /// <summary>
+        /// Sets the value for the low pass filter.
+        /// </summary>
+        /// <param name="chip">The chip to set the value for.</param>
+        /// <param name="cutoffFreq">The frequency at which to begin attenuation.</param>
+        public static void SetFilter(ref ChipState chip, float cutoffFreq)
+        {
+            // Equation is:
+            // ɑ = 2 - cos(2π*(fc/fs)) - √((2-cos(2π*(fc/fs))² - 1)
+            double omega_c = 2 * Math.PI * (cutoffFreq / (chip.clock / 144));
+            double cos_omega = Math.Cos(omega_c);
+            chip.FILTER_CUTOFF = 2 - cos_omega - Math.Sqrt(Math.Pow(2 - cos_omega, 2) - 1);
+            chip.FILTER_CUTOFF_I = 1 - chip.FILTER_CUTOFF;
         }
 
         /// <summary>
@@ -1926,11 +1760,8 @@
         /// <remarks>A value of 0x00 enables all channels, and 0x3F mutes all channels.</remarks>
         public static void SetMute(ref ChipState chip, uint mute)
         {
-            int i;
-            for (i = 0; i < 7; i++)
-            {
-                chip.mute[i] = ((mute >> i) & 1) == 1;
-            }
+            for (int chIdx = 0; chIdx < 7; chIdx++)
+                chip.mute[chIdx] = ((mute >> chIdx) & 1) == 1;
         }
 
     }

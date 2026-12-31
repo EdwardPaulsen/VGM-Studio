@@ -170,7 +170,7 @@ Public Class DX7
             82, 85, 88, 91, 93, 96, 98, 99
         }
 
-        Public ReadOnly YMDRSRTable() As Byte = {
+        Public ReadOnly YMDRSRRRTable() As Byte = {
             0, 3, 6, 10, 13, 16, 19, 22,
             26, 29, 32, 35, 38, 42, 45, 48,
             51, 54, 58, 61, 64, 67, 70, 73,
@@ -302,8 +302,8 @@ Public Class DX7
                         .R1 = YMARTable(ar)
                     End If
 
-                    .R2 = YMDRSRTable(dr)
-                    .R3 = YMDRSRTable(sr)
+                    .R2 = YMDRSRRRTable(dr)
+                    .R3 = YMDRSRRRTable(sr)
                     .R4 = YMRRTable(rr)
 
                     'Set DX7 rates
@@ -400,7 +400,7 @@ Public Class DX7
                         ar = .AR(ymopIdx)
                         dr = .DR(ymopIdx)
                         sr = .SR(ymopIdx)
-                        rr = .RR(ymopIdx)
+                        rr = (.RR(ymopIdx) * 2) + 1
                         sl = .SL(ymopIdx)
                         ks = .KS(ymopIdx)
                     End With
@@ -415,9 +415,10 @@ Public Class DX7
                     Else
                         .R1 = YMARTable(ar)
                     End If
-                    .R2 = YMDRSRTable(dr)
-                    .R3 = YMDRSRTable(sr)
-                    .R4 = YMRRTable(rr)
+                    .R2 = YMDRSRRRTable(dr)
+                    .R3 = YMDRSRRRTable(sr)
+                    .R4 = YMDRSRRRTable(rr)
+                    '.R4 = YMRRTable(rr)
 
                     'Set DX7 levels
                     .L2 = Math.Clamp(Math.Round(99 - (sl * 6.6)), 0, 99)

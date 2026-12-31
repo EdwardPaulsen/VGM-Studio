@@ -23,9 +23,15 @@ Public Class PSG
 #End Region
 
 #Region "Shared Methods"
+    ''' <summary>
+    ''' Gets an fNote in Hz based on a given 10-bit counter period and sample clock frequency.
+    ''' </summary>
+    ''' <param name="fnum">A 10-bit counter period.</param>
+    ''' <param name="sampleClockFreq">A sample clock frequency in Hz.</param>
+    ''' <returns>An fNote in Hz.</returns>
     Shared Function GetFNote(fnum As UInteger, sampleClockFreq As Double) As Double
         'From the SN76489 datasheet, the output frequency of a tone channel is:
-        'f = N / 32n (where N is the input clock frequency and n is the 10-bit fnum counter value)
+        'f = N / 32n (where N is the input (master) clock frequency and n is the 10-bit period value)
         If fnum = 0 Then
             Return 0
         Else
@@ -191,7 +197,7 @@ Public Class PSG
 
     Public MustInherit Class Chip : Inherits PSGChip
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 16
             End Get
@@ -255,32 +261,16 @@ Public Class PSG
             Next
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            Const toneCycleMax As ULong = 1
-            Static toneCycles As ULong = 0
-
-            For cycleIdx As ULong = 0 To cycles - 1
-                toneCycles += 1
-                If toneCycles >= toneCycleMax Then
-                    'Advance the tone channels
-                    For chIdx As Integer = 0 To Channel.GetUpperBound(0)
-                        Channel(chIdx).Advance()
-                    Next
-                    toneCycles -= toneCycleMax
-                End If
+        Public Overrides Sub Clock()
+            'Advance all channels
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(chIdx).Advance()
             Next
+        End Sub
 
-            Return True
+        Public Overrides Sub Reset()
 
-            'For chIdx As Integer = 0 To Channel.GetUpperBound(0)
-            '    Channel(chIdx).Advance()
-            'Next
-            'Return True
-        End Function
-
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+        End Sub
 
         Public Function Read() As Byte
             Return 0

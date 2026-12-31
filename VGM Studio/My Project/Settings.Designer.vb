@@ -15,7 +15,7 @@ Option Explicit On
 Namespace My
     
     <Global.System.Runtime.CompilerServices.CompilerGeneratedAttribute(),  _
-     Global.System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "18.10.0.0"),  _
+     Global.System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "18.13.0.0"),  _
      Global.System.ComponentModel.EditorBrowsableAttribute(Global.System.ComponentModel.EditorBrowsableState.Advanced)>  _
     Partial Friend NotInheritable Class MySettings
         Inherits Global.System.Configuration.ApplicationSettingsBase
@@ -129,12 +129,12 @@ Namespace My
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("0")>  _
-        Public Property YM2612Emu() As Integer
+        Public Property OPNEmu() As Integer
             Get
-                Return CType(Me("YM2612Emu"),Integer)
+                Return CType(Me("OPNEmu"),Integer)
             End Get
             Set
-                Me("YM2612Emu") = value
+                Me("OPNEmu") = value
             End Set
         End Property
         
@@ -147,6 +147,18 @@ Namespace My
             End Get
             Set
                 Me("LastVoiceExportDirectory") = value
+            End Set
+        End Property
+        
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("0")>  _
+        Public Property OPMEmu() As Integer
+            Get
+                Return CType(Me("OPMEmu"),Integer)
+            End Get
+            Set
+                Me("OPMEmu") = value
             End Set
         End Property
     End Class

@@ -276,7 +276,7 @@ Public Class SegaPCM
 
 #End Region
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 1
             End Get
@@ -352,7 +352,7 @@ Public Class SegaPCM
 
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
+        Public Overrides Sub Clock()
             'Advance all channels
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 Dim ch As Channel =
@@ -365,13 +365,11 @@ Public Class SegaPCM
                     End If
                 End With
             Next
+        End Sub
 
-            Return True
-        End Function
+        Public Overrides Sub Reset()
 
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+        End Sub
 
         Public Sub WriteROMData(data As Byte(), addr As Integer)
             Array.Copy(data, 0, ROMData, addr, data.Length)

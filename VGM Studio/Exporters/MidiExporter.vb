@@ -238,7 +238,7 @@ Public Class MidiExporter
             'TODO: Add support for other PCM chips
             If SegaPCMChip IsNot Nothing Then
                 For curSample As Integer = 0 To sampleCount
-                    SegaPCMChip.Advance(SegaPCMChip.SampleClockDivider)
+                    SegaPCMChip.Clock()
                 Next
             End If
 
@@ -1843,4 +1843,3 @@ Public Class PercussiveMidiVoice
         Return MyBase.ToString & $" (Percussive)"
     End Function
 End Class
-

@@ -37,6 +37,17 @@ Public Class SSG
 #End Region
 
 #Region "Enums"
+    Public Enum ChipType As Integer
+        AY8910
+        AY8912
+        AY8913
+        AY8930
+        YM2149
+        YM3439
+        YMZ284
+        YMZ294
+    End Enum
+
     Public Enum RegAddr As Byte
         FNumALo = &H0                   'Fine tune for melodic tone channel A
         FNumAHi = &H1                   'Coarse tune for melodic tone channel A
@@ -134,9 +145,10 @@ Public Class SSG
         Public FNum As UInteger
         Public Level As UInteger
 
-        Public Counter As UInteger
-        Public FlipFlop As Integer
-        Public Output As Single
+        Private Counter As UInteger
+        Private FlipFlop As UInteger
+
+        Public Output As UInteger
 
         Public ReadOnly Property Index As Integer
         Public ReadOnly Property Chip As Chip
@@ -169,16 +181,28 @@ Public Class SSG
         End Function
 
         Public Sub CalculateOutput()
-            Output = FlipFlop * GetNormLevel(Level)
+            Output = FlipFlop
         End Sub
 
     End Class
 
     Public Class SSGEnvelope
         Public FNum As UInteger
+        ''' <summary>
+        ''' Continue (enable).
+        ''' </summary>
         Public Cnt As Boolean
+        ''' <summary>
+        ''' Attack (invert).
+        ''' </summary>
         Public Att As Boolean
+        ''' <summary>
+        ''' Alternate (flip-flop).
+        ''' </summary>
         Public Alt As Boolean
+        ''' <summary>
+        ''' Hold (disable looping).
+        ''' </summary>
         Public Hld As Boolean
 
         Private Counter As UInteger
@@ -247,8 +271,9 @@ Public Class SSG
 #End Region
 
     Public MustInherit Class Chip : Inherits SSGChip
+        Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 8
             End Get
@@ -337,44 +362,25 @@ Public Class SSG
             Next
         End Sub
 
-        Public Overrides Function Advance(cycles As ULong) As Boolean
-            Const toneCycleMax As ULong = 1
-            Static toneCycles As ULong = 0
-
-            Const noiseCycleMax As ULong = 2
-            Static noiseCycles As ULong = 0
-
-            Const egCycleMax As ULong = 1
-            Static egCycles As ULong = 0
-
-            For cycleIdx As ULong = 0 To cycles - 1
-                toneCycles += 1
-                If toneCycles >= toneCycleMax Then
-                    For chIdx As Integer = 0 To Channel.GetUpperBound(0)
-                        Channel(chIdx).Advance()
-                    Next
-                    toneCycles -= toneCycleMax
-                End If
-
-                noiseCycles += 1
-                If noiseCycles >= noiseCycleMax Then
-                    Noise.Advance()
-                    noiseCycles -= noiseCycleMax
-                End If
-
-                egCycles += 1
-                If egCycles >= EGCycleMax Then
-                    Envelope.Advance()
-                    egCycles -= egCycleMax
-                End If
+        Public Overrides Sub Clock()
+            For chIdx As Integer = 0 To Channel.GetUpperBound(0)
+                Channel(chIdx).Advance()
             Next
 
-            Return True
-        End Function
+            Const noiseClockDivider As ULong = 2
+            Static noiseCycles As ULong = 0
+            noiseCycles += 1
+            If noiseCycles >= noiseClockDivider Then
+                Noise.Advance()
+                noiseCycles -= noiseClockDivider
+            End If
 
-        Public Overrides Function Reset() As Boolean
-            Return False
-        End Function
+            Envelope.Advance()
+        End Sub
+
+        Public Overrides Sub Reset()
+
+        End Sub
 
         Public Function Read() As Byte
             Return 0
@@ -488,13 +494,14 @@ Public Class SSG
 
         Protected Overrides Sub CalculateOutput()
             Output = {0, 0}
-            Dim noiseOutput As UInteger
+            Dim chOutput As Single
             For chIdx As Integer = 0 To Channel.GetUpperBound(0)
                 With Channel(chIdx)
                     .CalculateOutput()
-                    noiseOutput = If(.NoiseEnabled, Noise.Output, 0)
+                    chOutput = If(.Enabled, .Output, 0) Or If(.NoiseEnabled, Noise.Output, 0)
+                    chOutput *= GetNormLevel(If(.EnvEnabled, Envelope.Output, .Level))
                     For spkIdx As Integer = 0 To 1
-                        Output(spkIdx) += (.Output + noiseOutput) * 0.33333333333333331
+                        Output(spkIdx) += chOutput / 3 'Channel.Length
                     Next
                 End With
             Next
@@ -534,9 +541,40 @@ Public Class SSG
 
 End Class
 
+Public Class AY8910
+
+    Public Class Chip : Inherits SSG.Chip
+
+        Public Overrides ReadOnly Property ChipType As SSG.ChipType
+            Get
+                Return SSG.ChipType.AY8910
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property SpeakerCount As UInteger
+            Get
+                Return 1
+            End Get
+        End Property
+
+        Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, Optional highQuality As Boolean = False, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 22050)
+            MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)
+        End Sub
+
+    End Class
+
+End Class
+
 Public Class YM2149
 
     Public Class Chip : Inherits SSG.Chip
+
+        Public Overrides ReadOnly Property ChipType As SSG.ChipType
+            Get
+                Return SSG.ChipType.YM2149
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property SpeakerCount As UInteger
             Get
                 Return 1

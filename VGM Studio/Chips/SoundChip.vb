@@ -50,90 +50,93 @@ Public MustInherit Class SoundChip
 
 #Region "Properties"
 
-    Protected _InputClockFreq As UInteger
+    Private _InputClockFreq As UInteger
     ''' <summary>
-    ''' Input clock frequency in Hz.
+    ''' Input (master) clock frequency in Hz.
     ''' </summary>
-    ''' <returns>The input clock frequency of the chip in Hz.</returns>
     Public Property InputClockFreq As UInteger
         Get
             Return _InputClockFreq
         End Get
-        Protected Set(value As UInteger)
+        Private Set(value As UInteger)
             _InputClockFreq = value
         End Set
     End Property
 
     ''' <summary>
-    ''' Divides the input clock frequency to get the internal clock frequency of the chip.
+    ''' Number of input clock cycles per internal clock.
     ''' </summary>
-    ''' <returns>The divider for the input clock frequency.</returns>
-    Public MustOverride ReadOnly Property InputClockDivider As UInteger
+    Public MustOverride ReadOnly Property InputClockDivider As Double
 
-    Protected _ClockFreq As Double
+    Private _ClockFreq As Double
     ''' <summary>
-    ''' Internal clock frequency after division in Hz.
+    ''' Internal clock frequency in Hz.
     ''' </summary>
-    ''' <returns>The divided input clock frequency of the chip in Hz.</returns>
+    ''' <remarks>
+    ''' This value is (re)calculated when <see cref="Initialize()"/> is called.
+    ''' </remarks>
     Public Property ClockFreq As Double
         Get
             Return _ClockFreq
         End Get
-        Protected Set(value As Double)
+        Private Set(value As Double)
             _ClockFreq = value
         End Set
     End Property
 
     ''' <summary>
-    ''' Divides the internal clock frequency to get the internal sample clock frequency of the chip.
-    ''' This will vary depending on the chip type. For example, a PSG or SSG chip will use a divider of 1, while an FM chip will use a divider based on number of operators and channels.
+    ''' Number of internal clock cycles per complete sample that includes output from all channels.
     ''' </summary>
-    ''' <returns>The divider for the internal clock frequency.</returns>
+    ''' <remarks>
+    ''' A PSG or SSG chip will typically use a divider of 1, while an FM chip will use a divider based on number of operators and channels.
+    ''' </remarks>
     Public MustOverride ReadOnly Property SampleClockDivider As UInteger
 
-    Protected _SampleClockFreq As Double
+    Private _SampleClockFreq As Double
     ''' <summary>
     ''' Internal sample clock frequency in Hz.
     ''' </summary>
-    ''' <returns>The internal sampling frequency of the chip in Hz.</returns>
+    ''' <remarks>
+    ''' This value is (re)calculated when <see cref="Initialize()"/> is called.
+    ''' </remarks>
     Public Property SampleClockFreq As Double
         Get
             Return _SampleClockFreq
         End Get
-        Protected Set(value As Double)
+        Private Set(value As Double)
             _SampleClockFreq = value
         End Set
     End Property
 
-    Protected _ExtSampleClockFreq As UInteger
+    Private _ExtSampleClockFreq As UInteger
     ''' <summary>
-    ''' External sample clock frequency in Hz. Typical values are 44100 Hz or 48000 Hz.
+    ''' External sample clock frequency in Hz.
     ''' </summary>
-    ''' <returns>The external sampling rate of the chip in Hz.</returns>
+    ''' <remarks>This value usually comes from VGM playback software or an emulator. Typical values are 44100 Hz or 48000 Hz.</remarks>
     Public Property ExtSampleClockFreq As UInteger
         Get
             Return _ExtSampleClockFreq
         End Get
-        Protected Set(value As UInteger)
+        Private Set(value As UInteger)
             _ExtSampleClockFreq = value
         End Set
     End Property
 
-    Protected _SampleClocksPerExtSample As Double
+    Private _SampleClockRatio As Double
     ''' <summary>
-    ''' Number of internal sample clocks per external sample in Hz.
+    ''' Ratio of internal sample rate to external sample rate. Used for resampling.
     ''' </summary>
-    ''' <returns>The number of internal sample clocks per external sample in Hz.</returns>
-    Public Property SampleClocksPerExtSample As Double
+    ''' <remarks>This value indicates what type of resampling is necessary, if any. Greater than 1 indicates downsampling, less than 1 upsampling, and equal to 1 no resampling.</remarks>
+    Public Property SampleClockRatio As Double
         Get
-            Return _SampleClocksPerExtSample
+            Return _SampleClockRatio
         End Get
-        Protected Set(value As Double)
-            _SampleClocksPerExtSample = value
+        Private Set(value As Double)
+            _SampleClockRatio = value
         End Set
     End Property
 
-    Protected _HighQuality As Boolean
+    Private _HighQuality As Boolean
     ''' <summary>
     ''' Generate highest quality output, ignoring limitations of original chip. 
     ''' </summary>
@@ -142,12 +145,12 @@ Public MustInherit Class SoundChip
         Get
             Return _HighQuality
         End Get
-        Protected Set(value As Boolean)
+        Private Set(value As Boolean)
             _HighQuality = value
         End Set
     End Property
 
-    Protected _Resample As Boolean
+    Private _Resample As Boolean
     ''' <summary>
     ''' Generate resampled output. 
     ''' </summary>
@@ -156,12 +159,12 @@ Public MustInherit Class SoundChip
         Get
             Return _Resample
         End Get
-        Protected Set(value As Boolean)
+        Private Set(value As Boolean)
             _Resample = value
         End Set
     End Property
 
-    Protected _Filter As Boolean
+    Private _Filter As Boolean
     ''' <summary>
     ''' Use a low-pass filter on output. 
     ''' </summary>
@@ -170,12 +173,12 @@ Public MustInherit Class SoundChip
         Get
             Return _Filter
         End Get
-        Protected Set(value As Boolean)
+        Private Set(value As Boolean)
             _Filter = value
         End Set
     End Property
 
-    Protected _Cutoff As Double
+    Private _Cutoff As Double
     ''' <summary>
     ''' Frequency cutoff for low-pass filter in Hz. 
     ''' </summary>
@@ -184,25 +187,33 @@ Public MustInherit Class SoundChip
         Get
             Return _Cutoff
         End Get
-        Protected Set(value As Double)
+        Private Set(value As Double)
             _Cutoff = value
         End Set
     End Property
 
-    Protected WholeIntClocksPerExtClock As ULong
-    Protected FractIntClocksPerExtClock As Double
-    Protected ResampleRatio As Double
-    Protected PrevSample As Double()
-    Protected Sample As Double()
+    Private WholeIntClocksPerExtClock As ULong
+    Private FractIntClocksPerExtClock As Double
+    Private ResampleRatio As Double
+    Private PrevSample As Double()
+    Private Sample As Double()
 
-    Protected FilterAlpha As Double
-    Protected FilterAlpha_i As Double
+    Private FilterAlpha As Double
+    Private FilterAlpha_i As Double
 
     Public MustOverride ReadOnly Property SpeakerCount As UInteger
 
-    Protected PrevOutput As Single()
+    Private _PrevOutput As Single()
+    Public Property PrevOutput As Single()
+        Get
+            Return _PrevOutput
+        End Get
+        Protected Set(value As Single())
+            _PrevOutput = value
+        End Set
+    End Property
 
-    Protected _Output As Single()
+    Private _Output As Single()
     Public Property Output As Single()
         Get
             Return _Output
@@ -225,7 +236,7 @@ Public MustInherit Class SoundChip
     ''' <param name="resample">Resample the output to match the external sample frequency.</param>
     ''' <param name="filter">Use a low-pass filter on the output.</param>
     ''' <param name="cutoff">The cutoff frequency for the low-pass filter (Nyquist frequency is default).</param>
-    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <c>Initialize</c>.</remarks>
+    ''' <remarks>Call this first in the constructor of derived classes and then immediately call <see cref="Initialize()"/>.</remarks>
     Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, Optional resample As Boolean = True, Optional filter As Boolean = True, Optional cutoff As Double = 0)
         With Me
             .InputClockFreq = masterClockFreq
@@ -244,12 +255,12 @@ Public MustInherit Class SoundChip
     ''' <summary>
     ''' Initializes frequencies, the resampler, and the low-pass filter
     ''' </summary>
-    ''' <remarks>Call this in the constructor of derived classes immediately after <c>Me.New</c>.</remarks>
-    Protected Sub Initialize()
+    ''' <remarks>Call this in the constructor of derived classes immediately after <see cref="SoundChip.New(UInteger, UInteger, Boolean, Boolean, Boolean, Double)"/>.</remarks>
+    Protected Overridable Sub Initialize()
         'Initialize frequencies
         ClockFreq = InputClockFreq / InputClockDivider
         SampleClockFreq = ClockFreq / SampleClockDivider
-        SampleClocksPerExtSample = SampleClockFreq / ExtSampleClockFreq
+        SampleClockRatio = SampleClockFreq / ExtSampleClockFreq
 
         If Resample Then
             InitializeResampler()
@@ -271,8 +282,8 @@ Public MustInherit Class SoundChip
     ''' Initializes the resampler.
     ''' </summary>
     Private Sub InitializeResampler()
-        WholeIntClocksPerExtClock = Math.Floor(SampleClocksPerExtSample)
-        FractIntClocksPerExtClock = SampleClocksPerExtSample - WholeIntClocksPerExtClock
+        WholeIntClocksPerExtClock = Math.Floor(SampleClockRatio)
+        FractIntClocksPerExtClock = SampleClockRatio - WholeIntClocksPerExtClock
 
         ResampleRatio = ExtSampleClockFreq / SampleClockFreq
 
@@ -287,15 +298,44 @@ Public MustInherit Class SoundChip
         FilterAlpha = Resampler.GetFirstOrderIIRLowPassFilterAlpha(SampleClockFreq, Cutoff)
     End Sub
 
-    Public MustOverride Function Advance(cycles As ULong) As Boolean
-    Public MustOverride Function Reset() As Boolean
+    ''' <summary>
+    ''' Steps the chip by one internal clock cycle.
+    ''' </summary>
+    Public MustOverride Sub Clock()
 
+    ''' <summary>
+    ''' Steps the chip by the specified number of internal clock cycles.
+    ''' </summary>
+    Private Sub Advance(cycles As ULong)
+        For cycleIdx As UInteger = 0 To cycles - 1
+            Clock()
+        Next
+    End Sub
+
+    ''' <summary>
+    ''' Steps the chip by one sample clock cycle.
+    ''' </summary>
+    Private Sub StepSample()
+        For cycleIdx As UInteger = 0 To SampleClockDivider - 1
+            Clock()
+        Next
+    End Sub
+
+    ''' <summary>
+    ''' Resets the chip to its initial power-on state.
+    ''' </summary>
+    Public MustOverride Sub Reset()
+
+    ''' <summary>
+    ''' Fills an array with audio samples from the chip.
+    ''' </summary>
+    ''' <param name="samples">A 2-dimensional array for storing the samples. The first dimension is the sample index, and the second dimension is the speaker index.</param>
     Public Sub GenerateSamples(ByRef samples As Single(,))
-        'Calculate how many raw samples to generate
+        'Calculate how many samples to generate
         Dim outLen As Integer = samples.GetUpperBound(0) + 1
         'Store the raw sample length and keep the remainder between calls
         Static rawLen As Double = 0
-        rawLen += outLen * SampleClocksPerExtSample
+        rawLen += outLen * SampleClockRatio
 
         Dim rawLenWhole As Integer = Math.Floor(rawLen)
         rawLen -= rawLenWhole
@@ -308,30 +348,34 @@ Public MustInherit Class SoundChip
         'Generate raw samples
         Dim rawSamples(rawLenWhole - 1, samples.GetUpperBound(1)) As Single
         For smpIdx As Integer = 0 To rawSamples.GetUpperBound(0)
+            StepSample()
             CalculateOutput()
             For spkIdx As Integer = 0 To rawSamples.GetUpperBound(1)
-                'This is a debug check to see if the output is non-zero. That is usually a sign that the chip is working correctly.
+#If DEBUG Then
+                'This is a debug check to see if the output is non-zero. That is usually a sign the chip is working correctly.
                 If Output(spkIdx) <> 0 Then
                     Dim foo As Single = Output(spkIdx)
                 End If
+#End If
                 rawSamples(smpIdx, spkIdx) = Output(spkIdx)
             Next
-            Advance(SampleClockDivider)
         Next
 
         'Resample and/or filter the raw samples
-        'TODO: Make this optional so that raw samples can be retrieved
-        Dim upsample As Boolean =
-            rawLen < outLen
-
         Static prevSample As Single() = {0, 0}
 
-        If upsample Then
+        If SampleClockRatio = 1 Then 'No resampling
+            For smpIdx As Integer = 0 To rawSamples.GetUpperBound(0)
+                For spkIdx As Integer = 0 To rawSamples.GetUpperBound(1)
+                    samples(smpIdx, spkIdx) = rawSamples(smpIdx, spkIdx)
+                Next
+            Next
+        ElseIf SampleClockRatio > 1 Then 'Downsample
             'Resample before applying low pass filter
             Resampler.ApplyCubicResample(rawSamples, samples)
             'Low pass filter
             Resampler.ApplyFirstOrderIIRLowPassFilter(samples, prevSample, FilterAlpha)
-        Else
+        ElseIf SampleClockRatio < 1 Then 'Upsample
             'Low pass filter
             Resampler.ApplyFirstOrderIIRLowPassFilter(rawSamples, prevSample, FilterAlpha)
             'Resample after applying low pass filter
@@ -340,6 +384,9 @@ Public MustInherit Class SoundChip
 
     End Sub
 
+    ''' <summary>
+    ''' Calculates the current sample output for the chip.
+    ''' </summary>
     Protected MustOverride Sub CalculateOutput()
 
 #End Region
@@ -372,6 +419,11 @@ Public MustInherit Class FMChip : Inherits SoundChip : Implements IFMChip
         Four = 4
         Two_Or_Four = 6
     End Enum
+    ''' <summary>
+    ''' Number of operators per channel.
+    ''' </summary>
+    ''' <returns>An <c>OpCountValue</c> the indicates the number of operators per channel.</returns>
+    ''' <remarks><c>Two_Or_Four</c> is for chips that can select between 2-op and 4-op modes.</remarks>
     Public MustOverride ReadOnly Property OpCount As OpCountValue
     Public MustOverride ReadOnly Property FMChannelCount As UInteger Implements IFMChip.FMChannelCount
     Public Overridable ReadOnly Property SlotsPerSample As UInteger
@@ -379,12 +431,29 @@ Public MustInherit Class FMChip : Inherits SoundChip : Implements IFMChip
             Return OpCount * FMChannelCount
         End Get
     End Property
-    Public MustOverride ReadOnly Property CyclesPerSlot As UInteger
+    'Public MustOverride ReadOnly Property CyclesPerSlot As UInteger
     Public Overrides ReadOnly Property SampleClockDivider As UInteger
         Get
-            Return SlotsPerSample * CyclesPerSlot
+            Return SlotsPerSample '* CyclesPerSlot
         End Get
     End Property
+
+    Private _Slot As Byte = 0
+    Public Property Slot As Byte
+        Get
+            Return _Slot
+        End Get
+        Private Set(value As Byte)
+            _Slot = value
+        End Set
+    End Property
+
+    Protected Sub StepSlot()
+        Slot += 1
+        If Slot >= SlotsPerSample Then
+            Slot = 0
+        End If
+    End Sub
 
     Sub New(masterClockFreq As UInteger, extSampleClockFreq As UInteger, highQuality As Boolean, resample As Boolean, filter As Boolean, cutoff As Double)
         MyBase.New(masterClockFreq, extSampleClockFreq, highQuality, resample, filter, cutoff)

@@ -741,7 +741,7 @@ Public Class OPM
 #Region "Properties"
         Public MustOverride ReadOnly Property ChipType As ChipType
 
-        Public Overrides ReadOnly Property InputClockDivider As UInteger
+        Public Overrides ReadOnly Property InputClockDivider As Double
             Get
                 Return 2
             End Get
@@ -766,11 +766,11 @@ Public Class OPM
             End Get
         End Property
 
-        Public Overrides ReadOnly Property CyclesPerSlot As UInteger
-            Get
-                Return 2
-            End Get
-        End Property
+        'Public Overrides ReadOnly Property CyclesPerSlot As UInteger
+        '    Get
+        '        Return 1 '2
+        '    End Get
+        'End Property
 
         Public Overrides ReadOnly Property SlotsPerSample As UInteger
             Get
@@ -826,13 +826,13 @@ Public Class OPM
 
         End Sub
 
-        Overrides Function Advance(cycles As ULong) As Boolean
-            Return False
-        End Function
+        Public Overrides Sub Clock()
 
-        Overrides Function Reset() As Boolean
-            Return False
-        End Function
+        End Sub
+
+        Public Overrides Sub Reset()
+
+        End Sub
 
         Public Function Read(addr As RegAddr) As Byte
             Return 0
