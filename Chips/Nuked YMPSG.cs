@@ -19,7 +19,7 @@
         public struct WriteBuf
         {
             public ulong time;
-            public bool stat;
+            public bool pending;
             public byte data;
         }
 
@@ -160,7 +160,7 @@
         /// <remarks>Use Write to make an immediate write.</remarks>
         public static void WriteBuffered(ref ChipState chip, byte data)
         {
-            if (chip.writebuf[chip.writebuf_tail].stat)
+            if (chip.writebuf[chip.writebuf_tail].pending)
             {
                 Write(ref chip, chip.writebuf[chip.writebuf_tail].data);
 
@@ -174,7 +174,7 @@
                 chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_tail].time;
             }
 
-            chip.writebuf[chip.writebuf_tail].stat = true;
+            chip.writebuf[chip.writebuf_tail].pending = true;
             chip.writebuf[chip.writebuf_tail].data = data;
             
             ulong time1 = chip.writebuf_lastsample + chip.WRITEBUF_DELAY;
@@ -561,10 +561,10 @@
 
                     while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                     {
-                        if (!chip.writebuf[chip.writebuf_head].stat)
+                        if (!chip.writebuf[chip.writebuf_head].pending)
                             break;
                         
-                        chip.writebuf[chip.writebuf_head].stat = false;
+                        chip.writebuf[chip.writebuf_head].pending = false;
 
                         Write(ref chip, chip.writebuf[chip.writebuf_head].data);
 
@@ -610,11 +610,11 @@
 
                 while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                 {
-                    if (!chip.writebuf[chip.writebuf_head].stat)
+                    if (!chip.writebuf[chip.writebuf_head].pending)
                     {
                         break;
                     }
-                    chip.writebuf[chip.writebuf_head].stat = false;
+                    chip.writebuf[chip.writebuf_head].pending = false;
 
                     Write(ref chip, chip.writebuf[chip.writebuf_head].data);
 

@@ -14,14 +14,17 @@ Public Class WAVExporter
     Public Overloads Property Options As WavExportOptions
 
     Private ReadOnly sampleData As List(Of Single)
+
     Public Enum PSGEmu As Integer
         Internal = 0
         NukedYMPSG = 1
     End Enum
+
     Public Enum OPNEmu As Integer
         Internal = 0
         NukedOPN2 = 1
     End Enum
+
     Public Enum OPMEmu As Integer
         Internal = 0
         NukedOPM = 1

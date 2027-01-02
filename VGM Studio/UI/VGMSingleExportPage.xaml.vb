@@ -407,11 +407,11 @@ Public Class ExportPageViewModel
     Public ReadOnly Property OPMEmus As WAVExporter.OPMEmu() =
         {WAVExporter.OPMEmu.Internal, WAVExporter.OPMEmu.NukedOPM}
     Private _OPMEmu As WAVExporter.OPMEmu = Settings.OPMEmu
-    Public Property OPMEmu As WAVExporter.OPNEmu
+    Public Property OPMEmu As WAVExporter.OPMEmu
         Get
             Return _OPMEmu
         End Get
-        Set(value As WAVExporter.OPNEmu)
+        Set(value As WAVExporter.OPMEmu)
             _OPMEmu = value
             Settings.OPMEmu = value
             Settings.Save()

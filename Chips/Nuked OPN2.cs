@@ -231,7 +231,7 @@
          public struct WriteBuf
         {
             public ulong time;
-            public bool stat;
+            public bool pending;
             public byte port;
             public byte data;
         }
@@ -1600,8 +1600,7 @@
         {
             int[] buffer = new int[2];
 
-            // If the tail entry is flagged as unused (0x04 != 0)
-            if ((chip.writebuf[chip.writebuf_tail].port & 0x04) != 0)
+            if (chip.writebuf[chip.writebuf_tail].pending)
             {
                 Write(ref chip, (uint)(chip.writebuf[chip.writebuf_tail].port & 0x03), chip.writebuf[chip.writebuf_tail].data);
 
@@ -1609,16 +1608,16 @@
                 chip.writebuf_head = (uint)((chip.writebuf_tail + 1) % chip.WRITEBUF_SIZE);
                 
                 ulong skip = chip.writebuf[chip.writebuf_tail].time - chip.writebuf_samplecnt;
-                while (skip-- > 0) {
+                while (skip-- > 0)
                     Clock(ref chip, ref buffer);
-                }
 
                 // Update the sample count to the current write time
                 chip.writebuf_samplecnt = chip.writebuf[chip.writebuf_tail].time;
             }
 
             // Add a new entry to the tail, marking it as unused (0x04 != 0)
-            chip.writebuf[chip.writebuf_tail].port = (byte)((port & 0x03) | 0x04);
+            chip.writebuf[chip.writebuf_tail].pending = true;
+            chip.writebuf[chip.writebuf_tail].port = (byte)(port & 0x03);
             chip.writebuf[chip.writebuf_tail].data = data;
 
             ulong time1 = chip.writebuf_lastsample + chip.WRITEBUF_DELAY; // 15 OPN clocks 
@@ -1676,11 +1675,10 @@
 
                     while (chip.writebuf[chip.writebuf_head].time <= chip.writebuf_samplecnt)
                     {
-                        if ((chip.writebuf[chip.writebuf_head].port & 0x04) == 0)
+                        if (!chip.writebuf[chip.writebuf_head].pending)
                             break;
 
-                        // YM2612 uses a 2-bit port mask (00 = Bank 0 Address, 01 = Bank 0 Data; 10 = Bank 1 Address, 11 = Bank 1 Data)
-                        chip.writebuf[chip.writebuf_head].port &= 0x03;
+                        chip.writebuf[chip.writebuf_head].pending = false;
 
                         Write(ref chip, chip.writebuf[chip.writebuf_head].port, chip.writebuf[chip.writebuf_head].data);
 
